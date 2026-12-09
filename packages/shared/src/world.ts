@@ -1,0 +1,100 @@
+export type Seed = string;
+
+export type EventKind =
+  | "growth"
+  | "decline"
+  | "famine"
+  | "boom"
+  | "border_shift"
+  | "war"
+  | "peace"
+  | "info";
+
+export interface WorldMeta {
+  readonly fmgVersion: string;
+  readonly mapName: string;
+  readonly graphWidth: number;
+  readonly graphHeight: number;
+  readonly populationRate: number;
+  readonly year: number;
+  readonly seed: Seed;
+  readonly mapSeed: string;
+}
+
+export interface Cell {
+  readonly id: number;
+  readonly biome: number;
+  readonly biomeColor: string;
+  readonly stateId: number;
+  readonly burgId: number;
+  readonly pop: number;
+  readonly habitability: number;
+  readonly x: number;
+  readonly y: number;
+}
+
+export interface Burg {
+  readonly id: number;
+  readonly name: string;
+  readonly cellId: number;
+  readonly stateId: number;
+  readonly x: number;
+  readonly y: number;
+  readonly population: number;
+  readonly capital: boolean;
+  readonly wealth: number;
+}
+
+export interface State {
+  readonly id: number;
+  readonly name: string;
+  readonly color: string;
+  readonly capitalBurgId: number;
+  readonly wealth: number;
+  readonly expansionism: number;
+}
+
+export interface SimEvent {
+  readonly id: string;
+  readonly year: number;
+  readonly kind: EventKind;
+  readonly title: string;
+  readonly payload: Readonly<Record<string, number | string | boolean>>;
+}
+
+export interface World {
+  readonly meta: WorldMeta;
+  readonly cells: readonly Cell[];
+  readonly burgs: readonly Burg[];
+  readonly states: readonly State[];
+  readonly events: readonly SimEvent[];
+  /** Serialized SVG from FMG `.map` line 5 (display only; null if absent). */
+  readonly mapSvg: string | null;
+}
+
+export function assertWorld(world: World): void {
+  if (!Number.isFinite(world.meta.year) || world.meta.year < 0) {
+    throw new Error(`Invalid world year: ${world.meta.year}`);
+  }
+  if (!Number.isFinite(world.meta.populationRate) || world.meta.populationRate <= 0) {
+    throw new Error(`Invalid populationRate: ${world.meta.populationRate}`);
+  }
+  for (const cell of world.cells) {
+    if (!Number.isFinite(cell.pop) || cell.pop < 0) {
+      throw new Error(`Invalid cell pop at ${cell.id}: ${cell.pop}`);
+    }
+  }
+  for (const burg of world.burgs) {
+    if (!Number.isFinite(burg.population) || burg.population < 0) {
+      throw new Error(`Invalid burg population at ${burg.id}: ${burg.population}`);
+    }
+    if (!Number.isFinite(burg.wealth)) {
+      throw new Error(`Invalid burg wealth at ${burg.id}: ${burg.wealth}`);
+    }
+  }
+  for (const state of world.states) {
+    if (!Number.isFinite(state.wealth)) {
+      throw new Error(`Invalid state wealth at ${state.id}: ${state.wealth}`);
+    }
+  }
+}

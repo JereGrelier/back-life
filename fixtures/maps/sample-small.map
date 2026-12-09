@@ -1,0 +1,40 @@
+1.112.1|File can be loaded in azgaar.github.io/Fantasy-Map-Generator|2026-12-9|poc-seed|400|300|1
+km|1|square|m|2|°C|||||||1000|1|20|30|||||Sampleland||||10
+{}
+[{"i": 0, "name": "Marine", "habitability": 0, "color": "#466eab"}, {"i": 1, "name": "Hot desert", "habitability": 4, "color": "#fbe79f"}, {"i": 2, "name": "Cold desert", "habitability": 10, "color": "#b5b887"}, {"i": 3, "name": "Tundra", "habitability": 15, "color": "#d1e0e5"}, {"i": 4, "name": "Grassland", "habitability": 100, "color": "#c8d68f"}]
+[]
+<svg id="map"></svg>
+{"spacing": 10, "cellsX": 4, "cellsY": 3, "boundary": [], "points": [], "features": []}
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+[]
+[]
+[{"i": 0, "name": "Neutrals"}, {"i": 1, "name": "Aldoria", "color": "#c45c26", "capital": 1, "expansionism": 1.2, "type": "Generic", "center": 2, "culture": 1}, {"i": 2, "name": "Boreal", "color": "#2a6f97", "capital": 2, "expansionism": 0.9, "type": "Generic", "center": 8, "culture": 2}]
+[{"i": 0, "name": ""}, {"i": 1, "name": "Northport", "cell": 2, "state": 1, "x": 120, "y": 80, "population": 8.5, "capital": 1}, {"i": 2, "name": "Frosthaven", "cell": 8, "state": 2, "x": 320, "y": 200, "population": 6.2, "capital": 1}, {"i": 3, "name": "Millford", "cell": 4, "state": 1, "x": 180, "y": 140, "population": 2.1, "capital": 0}]
+0,1,4,4,4,1,0,2,3,3,1,0
+0,0,1,0,3,0,0,0,2,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0.4,1.2,0.8,0.5,0.3,0,0.2,0.9,0.6,0.3,0
+0,0,0,0,0,0,0,0,0,0,0,0
+
+0,0,0,0,0,0,0,0,0,0,0,0
+0,1,1,1,1,1,0,2,2,2,2,0
+0,0,0,0,0,0,0,0,0,0,0,0
+0,0,0,0,0,0,0,0,0,0,0,0
+
+[]
+[0]
+
+[]
+
+[]
+[]
+{}
+[]
+[]
+[]

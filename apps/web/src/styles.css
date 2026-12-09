@@ -1,0 +1,257 @@
+:root {
+  color-scheme: light;
+  --bg: #f3efe6;
+  --ink: #1c1914;
+  --muted: #3a342c;
+  --panel: #fffdf8;
+  --line: #d9d0c1;
+  --accent: #8b4518;
+  --accent-ink: #fff8f0;
+  font-family: "Iowan Old Style", "Palatino Linotype", Palatino, Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--ink);
+}
+
+button,
+input[type="file"] {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+  padding: 0.4rem 0.75rem;
+  border-radius: 4px;
+}
+
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+button.primary {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--accent-ink);
+}
+
+.app {
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr);
+  height: 100%;
+  overflow: hidden;
+}
+
+.topbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem 1rem;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.85rem 1.25rem;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+  flex-shrink: 0;
+}
+
+.brand {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+}
+
+.brand h1 {
+  margin: 0;
+  font-size: 1.35rem;
+  letter-spacing: 0.02em;
+}
+
+.brand p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  align-items: center;
+}
+
+.meta {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+
+.layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) minmax(280px, 0.9fr);
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+}
+
+@media (max-width: 900px) {
+  .layout {
+    grid-template-columns: 1fr;
+    grid-template-rows: minmax(0, 1fr) minmax(200px, 40%);
+  }
+}
+
+.map-panel,
+.side-panel {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.map-panel {
+  padding: 1rem;
+  border-right: 1px solid var(--line);
+  display: flex;
+  flex-direction: column;
+  gap: 0.75rem;
+}
+
+.side-panel {
+  display: flex;
+  flex-direction: column;
+  background: var(--panel);
+  height: 100%;
+}
+
+.map-frame {
+  position: relative;
+  width: 100%;
+  flex: 1;
+  min-height: 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #3d5a73;
+  overflow: hidden;
+}
+
+.map-frame svg {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.map-frame-iframe {
+  background: #1b2838;
+}
+
+.map-iframe {
+  width: 100%;
+  height: 100%;
+  border: 0;
+  display: block;
+}
+
+.map-fallback-note {
+  position: absolute;
+  z-index: 1;
+  left: 0.6rem;
+  top: 0.6rem;
+  margin: 0;
+  padding: 0.25rem 0.5rem;
+  border-radius: 4px;
+  background: rgba(20, 24, 30, 0.72);
+  color: #f3efe6;
+  font-size: 0.8rem;
+}
+
+.journal-header {
+  padding: 0.85rem 1rem;
+  border-bottom: 1px solid var(--line);
+  font-weight: 600;
+  flex-shrink: 0;
+}
+
+.journal {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  flex: 1;
+  min-height: 0;
+}
+
+.journal li {
+  border-bottom: 1px solid var(--line);
+}
+
+.journal-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.65rem 1rem;
+  color: inherit;
+}
+
+.journal-item:hover {
+  background: #f0e8da;
+}
+
+.journal-item.is-selected {
+  background: #e7d7bf;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.journal .year {
+  color: var(--muted);
+  font-size: 0.8rem;
+}
+
+.journal .title {
+  margin-top: 0.15rem;
+  color: var(--ink);
+}
+
+.empty,
+.error {
+  padding: 1rem;
+  color: var(--muted);
+}
+
+.error {
+  color: #8a1f11;
+  flex-shrink: 0;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem 0.85rem;
+  font-size: 0.85rem;
+  color: var(--ink);
+  flex-shrink: 0;
+}
+
+.swatch {
+  width: 0.7rem;
+  height: 0.7rem;
+  border-radius: 2px;
+  display: inline-block;
+  margin-right: 0.35rem;
+  vertical-align: middle;
+  border: 1px solid rgba(0, 0, 0, 0.15);
+}

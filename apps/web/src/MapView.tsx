@@ -1,0 +1,319 @@
+import type { World } from "@back-life/shared";
+import { useEffect, useMemo, useRef, useState } from "react";
+import type { MapFocus } from "./eventFocus";
+import { buildFmgViewerHtml } from "./fmgViewerHtml";
+import {
+  burgOverlayRadius,
+  buildWorldDelta,
+  cellOverlayRadius,
+  emptyWorldDeltaState,
+  type BurgDot,
+  type EventFlash,
+  type OwnershipDot,
+  type WorldDeltaMessage,
+  type WorldDeltaState,
+} from "./worldDelta";
+
+interface PendingDelta {
+  year: number;
+  cellRadius: number;
+  ownershipById: Map<number, OwnershipDot>;
+  ownershipFull: boolean;
+  burgs: readonly BurgDot[];
+  flashes: EventFlash[];
+}
+
+interface MapViewProps {
+  world: World;
+  focus: MapFocus | null;
+}
+
+export function MapView({ world, focus }: MapViewProps) {
+  if (world.mapSvg) {
+    return (
+      <FmgSvgFrame
+        mapSvg={world.mapSvg}
+        title={world.meta.mapName}
+        world={world}
+        focus={focus}
+      />
+    );
+  }
+  return <CellFallbackMap world={world} focus={focus} />;
+}
+
+function FmgSvgFrame({
+  mapSvg,
+  title,
+  world,
+  focus,
+}: {
+  mapSvg: string;
+  title: string;
+  world: World;
+  focus: MapFocus | null;
+}) {
+  const iframeRef = useRef<HTMLIFrameElement>(null);
+  const [src, setSrc] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const readyRef = useRef(false);
+  const deltaStateRef = useRef<WorldDeltaState>(emptyWorldDeltaState());
+  const pendingDeltaRef = useRef<PendingDelta | null>(null);
+  const rafRef = useRef<number | null>(null);
+
+  const html = useMemo(
+    () => buildFmgViewerHtml(mapSvg, title),
+    [mapSvg, title],
+  );
+
+  const cancelRaf = () => {
+    if (rafRef.current === null) return;
+    window.cancelAnimationFrame(rafRef.current);
+    rafRef.current = null;
+  };
+
+  const flushPendingDelta = () => {
+    rafRef.current = null;
+    if (!readyRef.current) return;
+    const win = iframeRef.current?.contentWindow;
+    const pending = pendingDeltaRef.current;
+    if (!win || !pending) return;
+    pendingDeltaRef.current = null;
+    const message: WorldDeltaMessage = {
+      type: "back-life-world-delta",
+      year: pending.year,
+      cellRadius: pending.cellRadius,
+      ownership: [...pending.ownershipById.values()],
+      ownershipFull: pending.ownershipFull,
+      burgs: pending.burgs,
+      flashes: pending.flashes,
+    };
+    win.postMessage(message, "*");
+  };
+
+  const scheduleFlush = () => {
+    if (rafRef.current !== null) return;
+    rafRef.current = window.requestAnimationFrame(flushPendingDelta);
+  };
+
+  const enqueueWorldDelta = (nextWorld: World) => {
+    const { message, next } = buildWorldDelta(nextWorld, deltaStateRef.current, {
+      ownershipMode: "changes",
+    });
+    deltaStateRef.current = next;
+    const existing = pendingDeltaRef.current;
+    if (!existing || message.ownershipFull) {
+      pendingDeltaRef.current = {
+        year: message.year,
+        cellRadius: message.cellRadius,
+        ownershipById: new Map(message.ownership.map((d) => [d.id, d])),
+        ownershipFull: message.ownershipFull,
+        burgs: message.burgs,
+        flashes: [...message.flashes],
+      };
+    } else {
+      for (const dot of message.ownership) {
+        existing.ownershipById.set(dot.id, dot);
+      }
+      pendingDeltaRef.current = {
+        year: message.year,
+        cellRadius: message.cellRadius,
+        ownershipById: existing.ownershipById,
+        ownershipFull: existing.ownershipFull,
+        burgs: message.burgs,
+        flashes: [...existing.flashes, ...message.flashes],
+      };
+    }
+    if (readyRef.current) scheduleFlush();
+  };
+
+  useEffect(() => {
+    readyRef.current = false;
+    setReady(false);
+    cancelRaf();
+    pendingDeltaRef.current = null;
+    deltaStateRef.current = emptyWorldDeltaState();
+    const blob = new Blob([html], { type: "text/html" });
+    const url = URL.createObjectURL(blob);
+    setSrc(url);
+    return () => {
+      cancelRaf();
+      pendingDeltaRef.current = null;
+      URL.revokeObjectURL(url);
+    };
+  }, [html]);
+
+  useEffect(() => {
+    const onMessage = (event: MessageEvent) => {
+      if (event.data?.type !== "back-life-map-ready") return;
+      if (event.source !== iframeRef.current?.contentWindow) return;
+      readyRef.current = true;
+      setReady(true);
+      scheduleFlush();
+    };
+    window.addEventListener("message", onMessage);
+    return () => window.removeEventListener("message", onMessage);
+  }, []);
+
+  useEffect(() => {
+    if (!ready) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    if (focus) {
+      win.postMessage(
+        {
+          type: "back-life-focus",
+          x: focus.x,
+          y: focus.y,
+          label: focus.label,
+          token: focus.token,
+        },
+        "*",
+      );
+    } else {
+      win.postMessage({ type: "back-life-focus-clear" }, "*");
+    }
+  }, [focus, ready]);
+
+  useEffect(() => {
+    enqueueWorldDelta(world);
+  }, [world]);
+
+  return (
+    <div className="map-frame map-frame-iframe">
+      {src ? (
+        <iframe
+          ref={iframeRef}
+          title={`Carte ${title}`}
+          src={src}
+          className="map-iframe"
+        />
+      ) : (
+        <p className="empty">Préparation de la carte…</p>
+      )}
+    </div>
+  );
+}
+
+function CellFallbackMap({
+  world,
+  focus,
+}: {
+  world: World;
+  focus: MapFocus | null;
+}) {
+  const { graphWidth: width, graphHeight: height } = world.meta;
+  const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
+  const cellRadius = cellOverlayRadius(width, height, world.cells.length);
+  const flashes = useFallbackFlashes(world);
+
+  return (
+    <div className="map-frame">
+      <p className="map-fallback-note">
+        Pas de SVG FMG dans ce fichier — vue cells de secours.
+      </p>
+      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={world.meta.mapName}>
+        <rect x={0} y={0} width={width} height={height} fill="#3d5a73" />
+        {world.cells.map((cell) => (
+          <circle
+            key={`biome-${cell.id}`}
+            cx={cell.x}
+            cy={cell.y}
+            r={cellRadius}
+            fill={cell.biomeColor}
+            opacity={cell.habitability <= 0 ? 0.85 : 1}
+          />
+        ))}
+        {world.cells
+          .filter((cell) => cell.stateId > 0)
+          .map((cell) => (
+            <circle
+              key={`state-${cell.id}`}
+              cx={cell.x}
+              cy={cell.y}
+              r={cellRadius * 0.92}
+              fill={stateColor.get(cell.stateId) ?? "#888"}
+              opacity={0.32}
+            />
+          ))}
+        {world.burgs.map((burg) => {
+          const color = stateColor.get(burg.stateId) ?? "#666";
+          const r = burgOverlayRadius(burg.population, burg.capital);
+          return (
+            <g key={burg.id}>
+              <circle
+                cx={burg.x}
+                cy={burg.y}
+                r={r}
+                fill={color}
+                stroke="#1c1914"
+                strokeWidth={burg.capital ? 1.8 : 1.2}
+              />
+              <text
+                x={burg.x}
+                y={burg.y - r - 4}
+                textAnchor="middle"
+                fontSize={10}
+                fill="#1c1914"
+                stroke="#f5f0e6"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
+                {burg.name}
+              </text>
+            </g>
+          );
+        })}
+        {flashes.map((flash, i) => (
+          <FallbackFlash key={`${flash.kind}-${i}-${flash.x}-${flash.y}`} flash={flash} />
+        ))}
+        {focus ? (
+          <g transform={`translate(${focus.x}, ${focus.y})`}>
+            <circle r={18} fill="none" stroke="#f0c24b" strokeWidth={3} />
+            <circle r={5} fill="#f0c24b" stroke="#1c1914" strokeWidth={1.5} />
+          </g>
+        ) : null}
+      </svg>
+    </div>
+  );
+}
+
+const FALLBACK_FLASH_COLORS: Record<EventFlash["kind"], string> = {
+  war: "#d94a3c",
+  border_shift: "#f0c24b",
+  boom: "#3cb371",
+  decline: "#8b5a2b",
+};
+
+function useFallbackFlashes(world: World): EventFlash[] {
+  const [flashes, setFlashes] = useState<EventFlash[]>([]);
+  const prevRef = useRef(emptyWorldDeltaState());
+
+  useEffect(() => {
+    const { message, next } = buildWorldDelta(world, prevRef.current);
+    prevRef.current = next;
+    if (message.flashes.length === 0) return;
+    setFlashes([...message.flashes]);
+    const id = window.setTimeout(() => setFlashes([]), 900);
+    return () => window.clearTimeout(id);
+  }, [world]);
+
+  return flashes;
+}
+
+function FallbackFlash({ flash }: { flash: EventFlash }) {
+  return (
+    <g transform={`translate(${flash.x}, ${flash.y})`}>
+      <circle
+        r={22}
+        fill="none"
+        stroke={FALLBACK_FLASH_COLORS[flash.kind]}
+        strokeWidth={3}
+        opacity={0.75}
+      >
+        <animate attributeName="r" from="10" to="34" dur="0.85s" fill="freeze" />
+        <animate attributeName="opacity" from="0.85" to="0" dur="0.85s" fill="freeze" />
+      </circle>
+    </g>
+  );
+}
