@@ -75,6 +75,37 @@ export function narrateWork(person: Person, burgName: string, rng: Rng): LifeNar
   };
 }
 
+export function narrateDeath(
+  person: Person,
+  burgName: string,
+  rng: Rng,
+): LifeNarration {
+  return {
+    title: `${person.name} dies in ${burgName}`,
+    body: pick(rng, [
+      `The chronicle of ${person.name} ends beneath ${burgName}'s roofs.`,
+      `Age and hardship catch up; ${burgName} keeps the quiet.`,
+      `Mourners gather briefly, then the square moves on.`,
+    ]),
+  };
+}
+
+export function narrateBirth(
+  child: Person,
+  parent: Person,
+  burgName: string,
+  rng: Rng,
+): LifeNarration {
+  return {
+    title: `${child.name} is born in ${burgName}`,
+    body: pick(rng, [
+      `${parent.name} welcomes a new life into the household.`,
+      `Kinship widens; ${child.name} joins the tale of ${burgName}.`,
+      `A cradle by the hearth — another name enters the ledger.`,
+    ]),
+  };
+}
+
 export function narrateAgendaShift(
   person: Person,
   agenda: Agenda,

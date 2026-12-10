@@ -7,7 +7,9 @@ import {
 } from "@back-life/shared";
 import { pickPersonName } from "./names.js";
 
-const DEFAULT_COUNT = 12;
+export const COHORT_TARGET = 12;
+export const COHORT_MAX = 24;
+const DEFAULT_COUNT = COHORT_TARGET;
 
 const BASE_NEEDS: Needs = {
   food: 0.65,
@@ -29,33 +31,95 @@ export function spawnCohort(
   const burgs = world.burgs.filter((b) => b.id > 0);
   if (burgs.length === 0) return [];
 
-  const want = Math.max(1, Math.min(options.count ?? DEFAULT_COUNT, 24));
+  const want = Math.max(1, Math.min(options.count ?? DEFAULT_COUNT, COHORT_MAX));
   const usedNames = new Set<string>();
   const agents: Person[] = [];
 
   for (let i = 0; i < want; i += 1) {
     const burg = pickBurg(burgs, rng);
-    const cell = world.cells.find((c) => c.id === burg.cellId);
-    const cultureId = cell?.cultureId ?? 0;
-    const culture =
-      cultureId > 0 ? world.cultures.find((c) => c.id === cultureId) : undefined;
-    const name = pickPersonName(rng, culture, usedNames, burg.name);
-    usedNames.add(name);
-
-    agents.push({
-      id: i + 1,
-      name,
-      burgId: burg.id,
-      age: 16 + rng.nextInt(40),
-      cultureId,
-      needs: jitterNeeds(BASE_NEEDS, rng),
-      agenda: "stay",
-      ties: [],
-    });
+    agents.push(
+      makePerson({
+        id: i + 1,
+        world,
+        burg,
+        rng,
+        usedNames,
+        age: 16 + rng.nextInt(40),
+      }),
+    );
   }
 
   assertCohort(agents);
   return agents;
+}
+
+/** Monotonic id — never reuse ids that still appear in the life journal. */
+export function nextPersonId(
+  agents: readonly Person[],
+  world?: World,
+): number {
+  let max = 0;
+  for (const person of agents) {
+    if (person.id > max) max = person.id;
+  }
+  if (world) {
+    for (const event of world.events) {
+      if (event.kind !== "life") continue;
+      for (const key of ["personId", "otherId"] as const) {
+        const value = event.payload[key];
+        if (typeof value === "number" && value > max) max = value;
+      }
+    }
+  }
+  return max + 1;
+}
+
+/** Newborn / immigrant person for mid-sim births. */
+export function birthPerson(
+  world: World,
+  parent: Person,
+  agents: readonly Person[],
+  rng: Rng,
+): Person | null {
+  const burg = world.burgs.find((b) => b.id === parent.burgId);
+  if (!burg || burg.id <= 0) return null;
+  const usedNames = new Set(agents.map((a) => a.name));
+  return makePerson({
+    id: nextPersonId(agents, world),
+    world,
+    burg,
+    rng,
+    usedNames,
+    age: 0,
+    cultureId: parent.cultureId,
+  });
+}
+
+function makePerson(args: {
+  readonly id: number;
+  readonly world: World;
+  readonly burg: World["burgs"][number];
+  readonly rng: Rng;
+  readonly usedNames: Set<string>;
+  readonly age: number;
+  readonly cultureId?: number;
+}): Person {
+  const cell = args.world.cells.find((c) => c.id === args.burg.cellId);
+  const cultureId = args.cultureId ?? cell?.cultureId ?? 0;
+  const culture =
+    cultureId > 0 ? args.world.cultures.find((c) => c.id === cultureId) : undefined;
+  const name = pickPersonName(args.rng, culture, args.usedNames, args.burg.name);
+  args.usedNames.add(name);
+  return {
+    id: args.id,
+    name,
+    burgId: args.burg.id,
+    age: args.age,
+    cultureId,
+    needs: jitterNeeds(BASE_NEEDS, args.rng),
+    agenda: "stay",
+    ties: [],
+  };
 }
 
 function pickBurg(

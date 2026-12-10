@@ -10,14 +10,19 @@ import {
 } from "@back-life/shared";
 import {
   narrateAgendaShift,
+  narrateBirth,
+  narrateDeath,
   narrateFlee,
   narrateMeet,
   narrateMigrate,
   narrateWork,
 } from "./narrate.js";
+import { birthPerson, COHORT_MAX, COHORT_TARGET } from "./spawn.js";
 
 /** Soft cap on life events emitted per year across the cohort. */
-const MAX_LIFE_EVENTS_PER_YEAR = 6;
+const MAX_LIFE_EVENTS_PER_YEAR = 8;
+const ADULT_MIN = 16;
+const ADULT_MAX = 52;
 
 export interface AgentTickResult {
   readonly agents: readonly Person[];
@@ -70,6 +75,7 @@ export function tickAgents(
     const boom = boomByState.get(stateId) ?? 0;
     const wealthNorm = burg ? Math.min(1, burg.wealth / 80) : 0.3;
     const popNorm = burg ? Math.min(1, burg.population / 10) : 0.3;
+    const age = person.age + 1;
 
     const needs = {
       food: clampNeed(person.needs.food + (boom > 0 ? 0.08 : -0.03) + (wealthNorm - 0.4) * 0.1),
@@ -80,14 +86,43 @@ export function tickAgents(
       status: clampNeed(person.needs.status + (popNorm - 0.35) * 0.08),
     };
 
-    const agenda = pickAgenda(needs, danger, rng);
+    const agenda = age < ADULT_MIN ? "stay" : pickAgenda(needs, danger, rng);
     return {
       ...person,
-      age: person.age + 1,
+      age,
       needs,
       agenda,
     };
   });
+
+  // Mortality before agendas — the dead do not migrate that year.
+  {
+    const survivors: Person[] = [];
+    const deadIds = new Set<number>();
+    for (const person of next) {
+      const burg = world.burgs.find((b) => b.id === person.burgId);
+      const danger = dangerByState.get(burg?.stateId ?? 0) ?? 0;
+      if (rng.chance(deathChance(person, danger))) {
+        deadIds.add(person.id);
+        const text = narrateDeath(person, burg?.name ?? "a town", rng);
+        pushLife(text.title, text.body, {
+          personId: person.id,
+          burgId: person.burgId,
+          flavour: "death",
+        });
+        continue;
+      }
+      survivors.push(person);
+    }
+    next = survivors.map((person) =>
+      deadIds.size === 0
+        ? person
+        : {
+            ...person,
+            ties: person.ties.filter((t) => !deadIds.has(t.otherId)),
+          },
+    );
+  }
 
   // Agenda execution pass
   const byBurg = indexByBurg(next);
@@ -203,6 +238,52 @@ export function tickAgents(
   }
 
   next = next.map((p) => updated.get(p.id) ?? p);
+
+  // Soft replenishment — births toward the target cohort size.
+  if (next.length < COHORT_MAX) {
+    const underTarget = next.length < COHORT_TARGET;
+    const tryBirth = underTarget ? rng.chance(0.42) : rng.chance(0.06);
+    if (tryBirth) {
+      const parents = next.filter(
+        (p) => p.age >= ADULT_MIN && p.age <= ADULT_MAX,
+      );
+      if (parents.length > 0) {
+        const parent = parents[rng.nextInt(parents.length)]!;
+        const child = birthPerson(
+          { ...world, events: [...world.events, ...newEvents] },
+          parent,
+          next,
+          rng,
+        );
+        if (child) {
+          const burg = world.burgs.find((b) => b.id === parent.burgId);
+          const text = narrateBirth(child, parent, burg?.name ?? "a town", rng);
+          pushLife(text.title, text.body, {
+            personId: child.id,
+            otherId: parent.id,
+            burgId: child.burgId,
+            flavour: "birth",
+          });
+          const kinChild: Person = {
+            ...child,
+            ties: [{ otherId: parent.id, kind: "kin", strength: 0.7 }],
+          };
+          const parentLive = updated.get(parent.id) ?? parent;
+          const withKinParent: Person = {
+            ...parentLive,
+            ties: upsertTie(parentLive.ties, {
+              otherId: child.id,
+              kind: "kin",
+              strength: 0.7,
+            }),
+          };
+          next = next.map((p) => (p.id === parent.id ? withKinParent : p));
+          next = [...next, kinChild];
+        }
+      }
+    }
+  }
+
   assertCohort(next);
 
   // Do not re-trim the shared macro journal here — sim-core already caps events.
@@ -213,6 +294,24 @@ export function tickAgents(
     agents: next,
     world: events === world.events ? world : { ...world, events },
   };
+}
+
+/** Annual death probability from age, hardship, and local danger. */
+function deathChance(person: Person, danger: number): number {
+  const hardship =
+    (1 - person.needs.food) * 0.045 +
+    (1 - person.needs.safety) * 0.035 +
+    danger * 0.07;
+
+  if (person.age < ADULT_MIN) {
+    return Math.min(0.1, 0.002 + hardship);
+  }
+
+  let p = 0.004 + hardship;
+  if (person.age >= 55) p += (person.age - 55) * 0.01;
+  if (person.age >= 75) p += (person.age - 75) * 0.025;
+  if (person.age >= 90) p += 0.2;
+  return Math.min(0.65, p);
 }
 
 function pickAgenda(

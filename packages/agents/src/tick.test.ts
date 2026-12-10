@@ -26,7 +26,57 @@ describe("tickAgents", () => {
     const b = run("agents");
     expect(a.agents).toEqual(b.agents);
     expect(a.world.events).toEqual(b.world.events);
-    expect(a.agents.every((p, i) => p.age === seeded[i]!.age + 5)).toBe(true);
+    for (const person of a.agents) {
+      const orig = seeded.find((s) => s.id === person.id);
+      if (orig) expect(person.age).toBe(orig.age + 5);
+    }
+  });
+
+  it("can kill elders and emit death life events", () => {
+    let world = createSyntheticWorld("mortal");
+    const rng = createRng("mortal-run");
+    let agents = spawnCohort(world, createRng("mortal-spawn"), { count: 8 }).map(
+      (p, i) => ({ ...p, age: 78 + i }),
+    );
+
+    let sawDeath = false;
+    for (let i = 0; i < 25; i += 1) {
+      world = tick(world, rng);
+      const result = tickAgents(world, agents, rng);
+      world = result.world;
+      agents = result.agents;
+      if (world.events.some((e) => e.kind === "life" && e.payload.flavour === "death")) {
+        sawDeath = true;
+        break;
+      }
+    }
+
+    expect(sawDeath).toBe(true);
+    expect(agents.every((p) => p.age >= 0)).toBe(true);
+  });
+
+  it("can birth replacements under the soft cohort target", () => {
+    let world = createSyntheticWorld("natal");
+    const rng = createRng("natal-run");
+    let agents = spawnCohort(world, createRng("natal-spawn"), { count: 4 }).map((p) => ({
+      ...p,
+      age: 28,
+    }));
+
+    let sawBirth = false;
+    for (let i = 0; i < 40; i += 1) {
+      world = tick(world, rng);
+      const result = tickAgents(world, agents, rng);
+      world = result.world;
+      agents = result.agents;
+      if (world.events.some((e) => e.kind === "life" && e.payload.flavour === "birth")) {
+        sawBirth = true;
+        break;
+      }
+    }
+
+    expect(sawBirth).toBe(true);
+    expect(agents.some((p) => p.age < 16)).toBe(true);
   });
 
   it("can emit life events and migrations over a few years", () => {

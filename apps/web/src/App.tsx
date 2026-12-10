@@ -164,20 +164,31 @@ export function App() {
     commitWorld(next);
     commitAgents(agentResult.agents);
     pushCheckpoint(next, agentResult.agents);
+    const priorFollow = followRef.current;
+    const followed = sanitizeFollow(priorFollow, next, agentResult.agents);
+    followRef.current = followed;
+    setFollow(followed);
+    setInspectSelection((prev) => {
+      if (!prev || prev.kind !== "person") return prev;
+      return agentResult.agents.some((a) => a.id === prev.id) ? prev : null;
+    });
 
-    const followed = followRef.current;
     if (pauseOnAlertRef.current) {
       const fresh = next.events.slice(prevLen);
       const alert = fresh.find((e) => ALERT_KINDS.has(e.kind));
       const followHit =
-        followed &&
+        priorFollow &&
         fresh.find((e) => {
-          if (followed.kind === "person") {
+          if (priorFollow.kind === "person") {
             return (
-              e.payload.personId === followed.id || e.payload.otherId === followed.id
+              e.payload.personId === priorFollow.id ||
+              e.payload.otherId === priorFollow.id
             );
           }
-          return e.payload.burgId === followed.id || e.payload.fromBurgId === followed.id;
+          return (
+            e.payload.burgId === priorFollow.id ||
+            e.payload.fromBurgId === priorFollow.id
+          );
         });
       const pauseOn = alert ?? followHit;
       if (pauseOn) {
