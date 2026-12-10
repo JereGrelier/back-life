@@ -1,0 +1,85 @@
+import type { World } from "@back-life/shared";
+import { describe, expect, it } from "vitest";
+import { BURG_GLYPH_MARKUP, buildBurgVisuals, burgGlyphTier } from "./burgGlyph";
+
+describe("burgGlyphTier", () => {
+  it("forces palace for capitals", () => {
+    expect(burgGlyphTier(0.1, 10, true)).toBe("palace");
+  });
+
+  it("opens denser silhouettes as score rises", () => {
+    expect(burgGlyphTier(0.5, 10, false)).toBe("hut");
+    expect(burgGlyphTier(2.5, 10, false)).toBe("house");
+    expect(burgGlyphTier(5, 10, false)).toBe("hall");
+    expect(burgGlyphTier(8, 10, false)).toBe("keep");
+  });
+});
+
+describe("BURG_GLYPH_MARKUP", () => {
+  it("defines every tier", () => {
+    for (const tier of ["hut", "house", "hall", "keep", "palace"] as const) {
+      expect(BURG_GLYPH_MARKUP[tier].length).toBeGreaterThan(10);
+    }
+  });
+});
+
+describe("buildBurgVisuals", () => {
+  it("attaches scale, tier, and state color", () => {
+    const world: World = {
+      meta: {
+        fmgVersion: "1",
+        mapName: "t",
+        graphWidth: 10,
+        graphHeight: 10,
+        populationRate: 1000,
+        year: 0,
+        seed: "t",
+        mapSeed: "t",
+      },
+      cells: [],
+      burgs: [
+        {
+          id: 1,
+          name: "Tiny",
+          cellId: 1,
+          stateId: 1,
+          x: 1,
+          y: 1,
+          population: 0.5,
+          capital: false,
+          wealth: 1,
+        },
+        {
+          id: 2,
+          name: "Cap",
+          cellId: 2,
+          stateId: 1,
+          x: 5,
+          y: 5,
+          population: 25,
+          capital: true,
+          wealth: 90,
+        },
+      ],
+      states: [
+        {
+          id: 1,
+          name: "A",
+          color: "#c44",
+          capitalBurgId: 2,
+          wealth: 10,
+          expansionism: 1,
+        },
+      ],
+      events: [],
+      mapSvg: null,
+    };
+
+    const visuals = buildBurgVisuals(world);
+    expect(visuals).toHaveLength(2);
+    expect(visuals[0]?.tier).toBe("hut");
+    expect(visuals[1]?.tier).toBe("palace");
+    expect(visuals[1]?.color).toBe("#c44");
+    expect(visuals[1]!.s).toBeGreaterThan(visuals[0]!.s);
+  });
+});

@@ -1,9 +1,11 @@
+import { BURG_GLYPH_MARKUP } from "./burgGlyph";
 import { BURG_LABEL_TIER_MIN_ZOOM } from "./burgLabels";
 import { FMG_DISPLAY_CSS } from "./fmgDisplayCss";
 
 /** Build a standalone HTML document that pan/zooms an FMG SVG + live overlay. */
 export function buildFmgViewerHtml(mapSvg: string, title: string): string {
   const tierMinZoom = JSON.stringify(BURG_LABEL_TIER_MIN_ZOOM);
+  const glyphMarkup = JSON.stringify(BURG_GLYPH_MARKUP);
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -66,6 +68,19 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #labels {
       display: none !important;
     }
+    /* Approach B glyphs replace atlas circles/squares. */
+    #burgIcons {
+      display: none !important;
+    }
+    #backlife-overlay .burg-glyph {
+      stroke: #1c1914;
+      stroke-width: 0.12;
+      stroke-linejoin: round;
+      opacity: 0.95;
+    }
+    #backlife-overlay .burg-glyph.palace {
+      stroke-width: 0.14;
+    }
 
     #backlife-overlay,
     #backlife-focus,
@@ -78,13 +93,14 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       font-family: Georgia, "Times New Roman", serif;
       fill: #1c1914;
       stroke: #f5f0e6;
-      stroke-width: 0.35;
+      stroke-width: 0.28em;
       paint-order: stroke;
       text-anchor: middle;
       opacity: 0.95;
     }
     #backlife-labels .burg-label.capital {
       font-weight: 700;
+      font-size: 1.18em;
     }
     #backlife-heat {
       opacity: 0.9;
@@ -158,12 +174,18 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let burgLabels = [];
     let populationRate = 1000;
     let lastLabelZoom = -1;
+    let labelNodes = [];
+    let labelVisibilityKey = -1;
+    let cameraRaf = 0;
+    let cameraDirty = false;
     const ownershipNodes = new Map();
     const TIER_MIN_ZOOM = ${tierMinZoom};
+    const GLYPH_MARKUP = ${glyphMarkup};
     const MIN_ZOOM = 0.6;
     const MAX_ZOOM = 24;
     const CLICK_PX = 6;
     const HIT_PX = 18;
+    const GLYPH_BASE = 3.4;
 
     const FLASH_COLORS = {
       war: "#d94a3c",
@@ -215,13 +237,33 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       return { w: base.w / z, h: base.h / z };
     }
 
-    function apply() {
+    function applyCamera() {
       if (!svg) return;
       const { w: vw, h: vh } = viewSize();
       const vx = cx - vw / 2;
       const vy = cy - vh / 2;
       svg.setAttribute("viewBox", vx + " " + vy + " " + vw + " " + vh);
-      if (Math.abs(zoom - lastLabelZoom) > 0.02) refreshBurgLabels();
+      if (Math.abs(zoom - lastLabelZoom) > 0.01) syncLabelZoom();
+    }
+
+    function apply() {
+      cameraDirty = true;
+      if (cameraRaf) return;
+      cameraRaf = requestAnimationFrame(function () {
+        cameraRaf = 0;
+        if (!cameraDirty) return;
+        cameraDirty = false;
+        applyCamera();
+      });
+    }
+
+    function applyNow() {
+      cameraDirty = false;
+      if (cameraRaf) {
+        cancelAnimationFrame(cameraRaf);
+        cameraRaf = 0;
+      }
+      applyCamera();
     }
 
     function screenToMap(sx, sy) {
@@ -249,28 +291,49 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       if (group) group.setAttribute("opacity", "0");
     }
 
-    function refreshBurgLabels() {
+    function rebuildLabelNodes() {
       const layer = ensureLabelsLayer();
       if (!layer) return;
-      lastLabelZoom = zoom;
       layer.innerHTML = "";
-      if (!burgLabels.length) return;
-      const { w: vw } = viewSize();
-      const clientW = Math.max(1, vp.clientWidth);
-      const pxToUser = vw / clientW;
+      labelNodes = [];
       for (let i = 0; i < burgLabels.length; i++) {
         const b = burgLabels[i];
         const min = Number(TIER_MIN_ZOOM[b.tier]) || Number(b.minScale) || TIER_MIN_ZOOM.hamlet;
-        if (!(zoom >= min)) continue;
-        const font = (b.capital ? 13 : 11) * pxToUser;
         const name = document.createElementNS(NS, "text");
         name.setAttribute("class", "burg-label" + (b.capital ? " capital" : ""));
         name.setAttribute("x", String(b.x));
-        name.setAttribute("y", String(b.y - (b.capital ? 10 : 7) * pxToUser));
-        name.setAttribute("font-size", String(font));
-        name.setAttribute("stroke-width", String(font * 0.28));
+        name.setAttribute("y", String(b.y));
+        name.setAttribute("dy", b.capital ? "-0.95em" : "-0.75em");
         name.textContent = b.name;
+        name.style.display = "none";
         layer.appendChild(name);
+        labelNodes.push({ el: name, min: min });
+      }
+      lastLabelZoom = -1;
+      labelVisibilityKey = -1;
+      syncLabelZoom();
+    }
+
+    function labelZoomKey(z) {
+      return (z >= TIER_MIN_ZOOM.capital ? 1 : 0)
+        | (z >= TIER_MIN_ZOOM.major ? 2 : 0)
+        | (z >= TIER_MIN_ZOOM.minor ? 4 : 0)
+        | (z >= TIER_MIN_ZOOM.hamlet ? 8 : 0);
+    }
+
+    function syncLabelZoom() {
+      const layer = ensureLabelsLayer();
+      if (!layer) return;
+      lastLabelZoom = zoom;
+      const { w: vw } = viewSize();
+      const pxToUser = vw / Math.max(1, vp.clientWidth);
+      layer.setAttribute("font-size", String(11 * pxToUser));
+      const key = labelZoomKey(zoom);
+      if (key === labelVisibilityKey) return;
+      labelVisibilityKey = key;
+      for (let i = 0; i < labelNodes.length; i++) {
+        const n = labelNodes[i];
+        n.el.style.display = zoom >= n.min ? "" : "none";
       }
     }
 
@@ -278,7 +341,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       burgLabels = list || [];
       populationRate = Number(rate) > 0 ? Number(rate) : 1000;
       hideFmgCapitalLabels();
-      refreshBurgLabels();
+      rebuildLabelNodes();
     }
 
     function nearestBurgId(mapX, mapY, maxDist) {
@@ -317,7 +380,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       zoom = 1;
       cx = mapW / 2;
       cy = mapH / 2;
-      apply();
+      applyNow();
     }
 
     function ensureFocusGroup() {
@@ -408,7 +471,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       zoom = Math.min(6, Math.max(zoom, 2.5));
       cx = x;
       cy = y;
-      apply();
+      applyNow();
 
       const pulse = g.querySelector(".pulse");
       if (pulse) {
@@ -502,10 +565,47 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       anim.onfinish = function () { c.remove(); };
     }
 
+    function appendSvgMarkup(parent, markup) {
+      const parsed = new DOMParser().parseFromString(
+        '<svg xmlns="' + NS + '">' + markup + "</svg>",
+        "image/svg+xml"
+      );
+      const root = parsed.documentElement;
+      if (!root || root.querySelector("parsererror")) return;
+      while (root.firstChild) {
+        parent.appendChild(document.importNode(root.firstChild, true));
+      }
+    }
+
+    function applyBurgVisuals(visuals) {
+      ensureOverlay();
+      burgsLayer.innerHTML = "";
+      const list = visuals || [];
+      for (let i = 0; i < list.length; i++) {
+        const v = list[i];
+        const tier = v.tier || "hut";
+        const markup = GLYPH_MARKUP[tier] || GLYPH_MARKUP.hut;
+        const s = Math.max(0.2, Number(v.s) || 1);
+        const g = document.createElementNS(NS, "g");
+        g.setAttribute("class", "burg-glyph" + (tier === "palace" ? " palace" : ""));
+        g.setAttribute(
+          "transform",
+          "translate(" + v.x + "," + v.y + ") scale(" + (GLYPH_BASE * s) + ")"
+        );
+        g.setAttribute("fill", v.color || "#6b6358");
+        appendSvgMarkup(g, markup);
+        burgsLayer.appendChild(g);
+      }
+    }
+
     function applyDelta(data) {
       applyHeat(data.heat, data.cellRadius);
       applyOwnership(data);
-      applyBurgs(data.burgs);
+      if (data.burgVisuals && data.burgVisuals.length) {
+        applyBurgVisuals(data.burgVisuals);
+      } else {
+        applyBurgs(data.burgs);
+      }
       const flashes = data.flashes || [];
       for (let i = 0; i < flashes.length; i++) {
         const f = flashes[i];

@@ -42,3 +42,9 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 - `pnpm --filter @back-life/fmg-import test` vert
 - `pnpm --filter @back-life/sim-core test` : déterminisme + 50 ticks sans NaN
 - UI : fixture → Play 50 ans → journal non vide, burgs colorés par État
+
+## Suite visuelle (burgs)
+
+- **A (fait)** : rescale selon pop / richesse / capitale
+- **B (fait)** : glyphs simples (hut → house → hall → keep → palace)
+- **C (futur)** : sprites / silhouettes 2.5D de bâtiments — hors scope POC

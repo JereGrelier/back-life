@@ -1,5 +1,8 @@
 import type { EventKind, SimEvent, World } from "@back-life/shared";
+import { buildBurgVisuals, type BurgVisual } from "./burgGlyph";
 import { resolveEventFocus } from "./eventFocus";
+
+export type { BurgVisual } from "./burgGlyph";
 
 export type FlashKind = "war" | "border_shift" | "boom" | "decline";
 
@@ -51,6 +54,8 @@ export interface WorldDeltaMessage {
   readonly burgs: readonly BurgDot[];
   readonly flashes: readonly EventFlash[];
   readonly heat: readonly HeatDot[];
+  /** Approach A+B: scale + silhouette tier for each burg. */
+  readonly burgVisuals: readonly BurgVisual[];
 }
 
 export interface WorldDeltaState {
@@ -67,6 +72,8 @@ export interface BuildWorldDeltaOptions {
   readonly includeBurgs?: boolean;
   /** When true, include absolute population heatmap dots. Default false. */
   readonly includeHeat?: boolean;
+  /** When true, send burg scale + glyph tier visuals. Default false. */
+  readonly includeBurgVisuals?: boolean;
 }
 
 const FLASH_KINDS = new Set<EventKind>([
@@ -149,6 +156,7 @@ export function buildWorldDelta(
   const ownershipMode = options.ownershipMode ?? "full";
   const includeBurgs = options.includeBurgs !== false;
   const includeHeat = options.includeHeat === true;
+  const includeBurgVisuals = options.includeBurgVisuals === true;
   const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
   const cellRadius = cellOverlayRadius(
     world.meta.graphWidth,
@@ -260,6 +268,7 @@ export function buildWorldDelta(
 
   const flashes = flashesFromEvents(newEvents, world);
   const heat = includeHeat ? buildHeatLayer(world) : [];
+  const burgVisuals = includeBurgVisuals ? buildBurgVisuals(world) : [];
 
   const message: WorldDeltaMessage = {
     type: "back-life-world-delta",
@@ -270,6 +279,7 @@ export function buildWorldDelta(
     burgs,
     flashes,
     heat,
+    burgVisuals,
   };
 
   return {

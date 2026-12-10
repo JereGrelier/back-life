@@ -180,6 +180,18 @@ describe("buildWorldDelta", () => {
     });
     expect(message.ownership).toEqual([]);
     expect(message.burgs).toEqual([]);
+    expect(message.burgVisuals).toEqual([]);
+  });
+
+  it("includes burg visuals when requested", () => {
+    const { message } = buildWorldDelta(world, emptyWorldDeltaState(), {
+      ownershipMode: "none",
+      includeBurgs: false,
+      includeBurgVisuals: true,
+    });
+    expect(message.burgVisuals).toHaveLength(2);
+    expect(message.burgVisuals.every((i) => i.s >= 0.75 && i.s <= 2.25)).toBe(true);
+    expect(message.burgVisuals.some((i) => i.tier === "palace")).toBe(true);
   });
 
   it("keeps drifted cells vs baseline across ticks", () => {

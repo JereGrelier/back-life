@@ -12,6 +12,7 @@ import {
   heatFill,
   heatOpacity,
   type BurgDot,
+  type BurgVisual,
   type EventFlash,
   type HeatDot,
   type OwnershipDot,
@@ -27,6 +28,7 @@ interface PendingDelta {
   burgs: readonly BurgDot[];
   flashes: EventFlash[];
   heat: readonly HeatDot[];
+  burgVisuals: readonly BurgVisual[];
 }
 
 interface MapViewProps {
@@ -109,6 +111,7 @@ function FmgSvgFrame({
       burgs: pending.burgs,
       flashes: pending.flashes,
       heat: pending.heat,
+      burgVisuals: pending.burgVisuals,
     };
     win.postMessage(message, "*");
   };
@@ -123,6 +126,7 @@ function FmgSvgFrame({
       ownershipMode: "drift",
       includeBurgs: false,
       includeHeat,
+      includeBurgVisuals: true,
     });
     deltaStateRef.current = next;
     const existing = pendingDeltaRef.current;
@@ -135,6 +139,7 @@ function FmgSvgFrame({
         burgs: message.burgs,
         flashes: [...message.flashes],
         heat: message.heat,
+        burgVisuals: message.burgVisuals,
       };
     } else {
       for (const dot of message.ownership) {
@@ -148,6 +153,7 @@ function FmgSvgFrame({
         burgs: message.burgs,
         flashes: [...existing.flashes, ...message.flashes],
         heat: message.heat,
+        burgVisuals: message.burgVisuals,
       };
     }
     if (readyRef.current) scheduleFlush();
