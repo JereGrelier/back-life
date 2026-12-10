@@ -427,7 +427,7 @@ export function App() {
   );
 
   const loadFixture = useCallback(async () => {
-    const response = await fetch("/fixtures/sample-small.map");
+    const response = await fetch(`${import.meta.env.BASE_URL}fixtures/sample-small.map`);
     if (!response.ok) {
       setError(`Impossible de charger la fixture (${response.status})`);
       return;

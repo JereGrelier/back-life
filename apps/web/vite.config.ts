@@ -13,7 +13,11 @@ const workspaceSrc = {
   "@back-life/sim-core": path.join(repoRoot, "packages/sim-core/src/index.ts"),
 } as const;
 
+/** Project Pages needs `/<repo>/`; local/CI default stays `/`. */
+const base = process.env.BASE_PATH ?? "/";
+
 export default defineConfig({
+  base,
   plugins: [react()],
   resolve: {
     alias: workspaceSrc,

@@ -1,0 +1,51 @@
+# GitHub Pages — préparé, non activé.
+#
+# Pour activer plus tard :
+# 1. Repo public (Free) ou compte Pro si privé
+# 2. Settings → Pages → Build and deployment → Source: GitHub Actions
+# 3. Actions → "Deploy GitHub Pages" → Run workflow
+#
+# Déclenchement volontairement manuel (pas de push/main).
+name: Deploy GitHub Pages
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - uses: pnpm/action-setup@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - name: Build web (Pages base)
+        run: pnpm --filter @back-life/web build
+        env:
+          # Project site: https://<user>.github.io/back-life/
+          BASE_PATH: /back-life/
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: apps/web/dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - id: deployment
+        uses: actions/deploy-pages@v4
