@@ -104,4 +104,173 @@ describe("tickAgents", () => {
     expect(sawLife).toBe(true);
     expect(sawMove || agents.some((a) => a.ties.length > 0)).toBe(true);
   });
+
+  it("drifts tie strengths year over year", () => {
+    let world = createSyntheticWorld("drift");
+    world = {
+      ...world,
+      cultures: [{ id: 1, name: "Nordics", color: "#445566" }],
+    };
+    const rng = createRng("drift-run");
+    const [a, b] = spawnCohort(world, createRng("drift-spawn"), { count: 2 });
+    let agents: readonly Person[] = [
+      {
+        ...a!,
+        burgId: 1,
+        cultureId: 1,
+        age: 30,
+        agenda: "stay",
+        ties: [{ otherId: b!.id, kind: "friend", strength: 0.4 }],
+      },
+      {
+        ...b!,
+        burgId: 1,
+        cultureId: 1,
+        age: 30,
+        agenda: "stay",
+        ties: [{ otherId: a!.id, kind: "friend", strength: 0.4 }],
+      },
+    ];
+
+    const before = agents[0]!.ties[0]!.strength;
+    for (let i = 0; i < 3; i += 1) {
+      world = tick(world, rng);
+      const result = tickAgents(world, agents, rng);
+      world = result.world;
+      agents = result.agents;
+    }
+    const after = agents.find((p) => p.id === a!.id)?.ties.find((t) => t.otherId === b!.id);
+    expect(after).toBeDefined();
+    expect(after!.strength).not.toBe(before);
+  });
+
+  it("biases migration toward kin burg over a richer decoy", () => {
+    let world = createSyntheticWorld("kin-pull");
+    // Third burg: richer decoy in state 2; kin waits in poorer Beta.
+    world = {
+      ...world,
+      meta: { ...world.meta, year: 2 },
+      burgs: [
+        ...world.burgs,
+        {
+          id: 3,
+          name: "Gamma",
+          cellId: 2,
+          stateId: 2,
+          x: 60,
+          y: 55,
+          population: 8,
+          capital: false,
+          wealth: 48,
+        },
+      ],
+      events: [
+        {
+          id: "1-war-1",
+          year: 1,
+          kind: "war",
+          title: "War",
+          body: "Fighting.",
+          payload: { stateId: 1, attacker: 2, defender: 1 },
+        },
+      ],
+    };
+    const seeded = spawnCohort(world, createRng("kin-spawn"), { count: 2 });
+    const host = seeded[0]!;
+    const guest = seeded[1]!;
+
+    let kinHits = 0;
+    let decoyHits = 0;
+    for (let i = 0; i < 24; i += 1) {
+      const agents: readonly Person[] = [
+        {
+          ...host,
+          burgId: 2,
+          age: 28,
+          agenda: "stay",
+          needs: { food: 0.5, safety: 0.8, belonging: 0.5, status: 0.5 },
+          ties: [],
+        },
+        {
+          ...guest,
+          burgId: 1,
+          age: 28,
+          agenda: "flee",
+          needs: { food: 0.5, safety: 0.1, belonging: 0.5, status: 0.5 },
+          ties: [{ otherId: host.id, kind: "kin", strength: 0.8 }],
+        },
+      ];
+      const year = 2 + i;
+      const localWorld = {
+        ...world,
+        meta: { ...world.meta, year },
+        events: [
+          {
+            id: `${year - 1}-war-keep`,
+            year: year - 1,
+            kind: "war" as const,
+            title: "War",
+            body: "Fighting.",
+            payload: { stateId: 1, attacker: 2, defender: 1 },
+          },
+        ],
+      };
+      const result = tickAgents(localWorld, agents, createRng(`kin-pull-${i}`));
+      const mover = result.agents.find((p) => p.id === guest.id);
+      if (mover?.burgId === 2) kinHits += 1;
+      if (mover?.burgId === 3) decoyHits += 1;
+    }
+    expect(kinHits + decoyHits).toBeGreaterThan(0);
+    expect(kinHits).toBeGreaterThan(decoyHits);
+  });
+
+  it("can emit co-located rival follow-up life events", () => {
+    let world = createSyntheticWorld("rival-beat");
+    world = {
+      ...world,
+      cultures: [{ id: 1, name: "Nordics", color: "#445566" }],
+    };
+    const [a, b] = spawnCohort(world, createRng("rival-spawn"), { count: 2 });
+    let agents: readonly Person[] = [
+      {
+        ...a!,
+        burgId: 1,
+        cultureId: 1,
+        age: 30,
+        agenda: "stay",
+        needs: { food: 0.7, safety: 0.8, belonging: 0.6, status: 0.6 },
+        ties: [{ otherId: b!.id, kind: "rival", strength: -0.5 }],
+      },
+      {
+        ...b!,
+        burgId: 1,
+        cultureId: 1,
+        age: 30,
+        agenda: "stay",
+        needs: { food: 0.7, safety: 0.8, belonging: 0.6, status: 0.6 },
+        ties: [{ otherId: a!.id, kind: "rival", strength: -0.5 }],
+      },
+    ];
+
+    let sawFollowUp = false;
+    for (let i = 0; i < 40; i += 1) {
+      const rng = createRng(`rival-beat-${i}`);
+      world = { ...world, meta: { ...world.meta, year: world.meta.year + 1 } };
+      const result = tickAgents(world, agents, rng);
+      world = result.world;
+      agents = result.agents;
+      if (
+        world.events.some(
+          (e) =>
+            e.kind === "life" &&
+            e.payload.flavour === "rival" &&
+            /spar again/i.test(e.title),
+        )
+      ) {
+        sawFollowUp = true;
+        break;
+      }
+    }
+    expect(sawFollowUp).toBe(true);
+  });
 });

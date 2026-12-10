@@ -386,6 +386,24 @@ button.primary {
   font-size: 0.9rem;
 }
 
+.life-ties {
+  border-bottom: 1px solid var(--line);
+}
+
+.life-ties h3 {
+  margin: 0;
+  padding: 0.55rem 0.85rem 0.15rem;
+  font-size: 0.75rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.life-ties .tie-list {
+  padding-bottom: 0.55rem;
+}
+
 .life-stops {
   list-style: none;
   margin: 0;

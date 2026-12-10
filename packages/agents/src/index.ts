@@ -15,7 +15,8 @@ export {
   narrateFlee,
   narrateMeet,
   narrateMigrate,
+  narrateTieFollowUp,
   narrateWork,
 } from "./narrate.js";
-export type { LifeNarration } from "./narrate.js";
+export type { LifeNarration, LifeShock, NarrateOpts } from "./narrate.js";
 export { pickPersonName } from "./names.js";

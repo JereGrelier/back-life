@@ -64,7 +64,7 @@ const world: World = {
     },
   ],
   states: [{ id: 1, name: "A", color: "#a00", capitalBurgId: 1, wealth: 1, expansionism: 1 }],
-  cultures: [],
+  cultures: [{ id: 3, name: "Nordics", color: "#445566" }],
   events: [
     {
       id: "3-life-1",
@@ -90,19 +90,30 @@ const person: Person = {
   name: "Asha Ash",
   burgId: 2,
   age: 20,
-  cultureId: 0,
+  cultureId: 3,
   needs: { food: 0.5, safety: 0.5, belonging: 0.5, status: 0.5 },
   agenda: "stay",
-  ties: [],
+  ties: [{ otherId: 2, kind: "friend", strength: 0.4 }],
+};
+
+const friend: Person = {
+  ...person,
+  id: 2,
+  name: "Bram Oak",
+  ties: [{ otherId: 1, kind: "friend", strength: 0.4 }],
 };
 
 describe("buildLifeChronicle", () => {
   it("builds stops and a straight fallback path", () => {
-    const life = buildLifeChronicle(world, person);
+    const life = buildLifeChronicle(world, person, [person, friend]);
     expect(life.stops.map((s) => s.burgName)).toEqual(["Alpha", "Beta"]);
     expect(life.path[0]).toMatchObject({ x: 10, y: 10 });
     expect(life.path[life.path.length - 1]).toMatchObject({ x: 90, y: 10 });
     expect(life.events).toHaveLength(1);
     expect(life.usedRoutes).toBe(false);
+    expect(life.cultureName).toBe("Nordics");
+    expect(life.ties).toEqual([
+      { otherId: 2, name: "Bram Oak", kind: "friend", strength: "0.40" },
+    ]);
   });
 });

@@ -14,8 +14,17 @@ export interface LifeStop {
   readonly eventId: string | null;
 }
 
+export interface LifeTieView {
+  readonly otherId: number;
+  readonly name: string;
+  readonly kind: string;
+  readonly strength: string;
+}
+
 export interface LifeChronicle {
   readonly person: Person;
+  readonly cultureName: string | null;
+  readonly ties: readonly LifeTieView[];
   readonly events: readonly SimEvent[];
   readonly stops: readonly LifeStop[];
   readonly path: readonly PathPoint[];
@@ -23,7 +32,23 @@ export interface LifeChronicle {
 }
 
 /** Observe-only: rebuild one life from journal + current person state. */
-export function buildLifeChronicle(world: World, person: Person): LifeChronicle {
+export function buildLifeChronicle(
+  world: World,
+  person: Person,
+  agents: readonly Person[] = [],
+): LifeChronicle {
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  const culture =
+    person.cultureId > 0
+      ? (world.cultures.find((c) => c.id === person.cultureId) ?? null)
+      : null;
+  const ties: LifeTieView[] = person.ties.map((tie) => ({
+    otherId: tie.otherId,
+    name: byId.get(tie.otherId)?.name ?? `#${tie.otherId}`,
+    kind: tie.kind,
+    strength: tie.strength.toFixed(2),
+  }));
+
   const events = world.events
     .filter(
       (e) =>
@@ -112,5 +137,13 @@ export function buildLifeChronicle(world: World, person: Person): LifeChronicle 
     if (burg) path.push({ x: burg.x, y: burg.y, cellId: burg.cellId });
   }
 
-  return { person, events, stops, path, usedRoutes };
+  return {
+    person,
+    cultureName: culture?.name ?? null,
+    ties,
+    events,
+    stops,
+    path,
+    usedRoutes,
+  };
 }

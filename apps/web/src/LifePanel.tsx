@@ -7,6 +7,7 @@ interface LifePanelProps {
   following: boolean;
   onSelectEvent: (event: SimEvent) => void;
   onSelectBurg: (burgId: number) => void;
+  onSelectPerson?: (personId: number) => void;
   onToggleFollow: () => void;
   onClose: () => void;
 }
@@ -17,17 +18,21 @@ export function LifePanel({
   following,
   onSelectEvent,
   onSelectBurg,
+  onSelectPerson,
   onToggleFollow,
   onClose,
 }: LifePanelProps) {
-  const { person, stops, events, usedRoutes } = life;
+  const { person, cultureName, ties, stops, events, usedRoutes } = life;
   return (
     <section className="life-panel" aria-label={`Vie de ${person.name}`}>
       <header className="life-panel-header">
         <div>
           <h2 className="life-panel-title">{person.name}</h2>
           <p className="life-panel-sub">
-            {person.age} ans · {person.agenda} · itinéraire {stops.length} étape
+            {person.age} ans · {person.agenda}
+            {cultureName ? ` · ${cultureName}` : ""}
+            {" · "}
+            itinéraire {stops.length} étape
             {stops.length === 1 ? "" : "s"}
             {usedRoutes ? " · routes FMG" : " · vol d’oiseau"}
           </p>
@@ -65,6 +70,32 @@ export function LifePanel({
           <dd>{Math.round(person.needs.status * 100)}%</dd>
         </div>
       </dl>
+
+      {ties.length > 0 ? (
+        <div className="life-ties">
+          <h3>Relations</h3>
+          <ul className="tie-list">
+            {ties.map((tie) => (
+              <li key={tie.otherId}>
+                {onSelectPerson ? (
+                  <button
+                    type="button"
+                    className="inspect-link"
+                    onClick={() => onSelectPerson(tie.otherId)}
+                  >
+                    {tie.name}
+                  </button>
+                ) : (
+                  <span>{tie.name}</span>
+                )}{" "}
+                <span className="meta">
+                  {tie.kind} · {tie.strength}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       <ol className="life-stops">
         {stops.map((stop, index) => (

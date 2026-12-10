@@ -496,7 +496,7 @@ export function App() {
   const life = useMemo(() => {
     if (!world || lifePersonId == null) return null;
     const person = agents.find((a) => a.id === lifePersonId);
-    return person ? buildLifeChronicle(world, person) : null;
+    return person ? buildLifeChronicle(world, person, agents) : null;
   }, [world, agents, lifePersonId]);
 
   const itinerary = useMemo(() => {
@@ -670,6 +670,7 @@ export function App() {
                     following={follow?.kind === "person" && follow.id === lifePersonId}
                     onSelectEvent={onSelectEvent}
                     onSelectBurg={selectBurg}
+                    onSelectPerson={selectPerson}
                     onToggleFollow={() => toggleFollowPerson(lifePersonId)}
                     onClose={() => {
                       if (inspectSelection?.kind === "person") clearInspect();
