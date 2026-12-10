@@ -1,9 +1,14 @@
 import { assertCohort, assertWorld, type Person, type World } from "@back-life/shared";
 import type { FollowTarget } from "./follow";
+import { createIdbKv, createMemoryKv, type KvStore } from "./kvStore";
+import type { YearCheckpoint } from "./yearSnapshots";
 
+/** localStorage keys (legacy — migrated once into IndexedDB). */
 export const SESSION_KEY = "back-life.session.v2";
-/** Migrate once from v1 (world-only) sessions. */
 const SESSION_KEY_LEGACY = "back-life.session.v1";
+
+/** IndexedDB object key for the persisted session blob. */
+export const SESSION_IDB_KEY = "session.v3";
 
 export interface SessionPrefs {
   readonly heatmapEnabled: boolean;
@@ -22,6 +27,11 @@ export interface SessionSnapshot {
   readonly rngState: number | null;
 }
 
+/** Session plus replay ring (mapSvg already stripped in checkpoints). */
+export interface PersistedSession extends SessionSnapshot {
+  readonly checkpoints: readonly YearCheckpoint[];
+}
+
 export const DEFAULT_PREFS: SessionPrefs = {
   heatmapEnabled: true,
   driftEnabled: true,
@@ -30,29 +40,60 @@ export const DEFAULT_PREFS: SessionPrefs = {
   speed: 5,
 };
 
+let defaultKv: KvStore | null = null;
+
+function browserKv(): KvStore {
+  if (!defaultKv) {
+    defaultKv =
+      typeof indexedDB !== "undefined" ? createIdbKv() : createMemoryKv();
+  }
+  return defaultKv;
+}
+
+/** Tests: inject a memory store; pass `null` to restore browser default. */
+export function setSessionKv(store: KvStore | null): void {
+  defaultKv = store;
+}
+
 export function serializeSession(snapshot: SessionSnapshot): string {
   return JSON.stringify(snapshot);
 }
 
-export function parseSession(raw: string): SessionSnapshot | null {
+export function parseSession(raw: string): PersistedSession | null {
   try {
-    const data = JSON.parse(raw) as Partial<SessionSnapshot> & { world?: World };
+    const data = JSON.parse(raw) as Partial<SessionSnapshot> & {
+      world?: World;
+      checkpoints?: unknown;
+    };
     if (!data || typeof data !== "object" || !data.world) return null;
+    return normalizeSnapshot(data);
+  } catch {
+    return null;
+  }
+}
+
+function normalizeSnapshot(
+  data: Partial<SessionSnapshot> & { world?: World; checkpoints?: unknown },
+): PersistedSession | null {
+  try {
+    if (!data.world) return null;
     assertWorld(data.world as World);
     const world = normalizeWorld(data.world as World);
     const prefs = normalizePrefs(data.prefs);
     const agents = normalizeAgents(data.agents);
     const follow = normalizeFollow(data.follow);
     const rngState = normalizeRngState(data.rngState);
-    return { prefs, world, agents, follow, rngState };
+    const checkpoints = normalizeCheckpoints(data.checkpoints);
+    return { prefs, world, agents, follow, rngState, checkpoints };
   } catch {
     return null;
   }
 }
 
-export function loadSession(
+/** Sync localStorage read (migration / crash pad / tests). */
+export function loadSessionFromLocalStorage(
   storage: Pick<Storage, "getItem"> = localStorage,
-): SessionSnapshot | null {
+): PersistedSession | null {
   try {
     const raw = storage.getItem(SESSION_KEY) ?? storage.getItem(SESSION_KEY_LEGACY);
     if (!raw) return null;
@@ -62,12 +103,72 @@ export function loadSession(
   }
 }
 
-export function saveSession(
-  snapshot: SessionSnapshot,
-  storage: Pick<Storage, "setItem"> = localStorage,
-): void {
+export async function loadSession(
+  kv: KvStore = browserKv(),
+  legacyStorage: Pick<Storage, "getItem" | "setItem" | "removeItem"> | null =
+    typeof localStorage !== "undefined" ? localStorage : null,
+): Promise<PersistedSession | null> {
   try {
-    storage.setItem(SESSION_KEY, serializeSession(snapshot));
+    const raw = await kv.get(SESSION_IDB_KEY);
+    if (raw != null && typeof raw === "object") {
+      const parsed = normalizeSnapshot(
+        raw as Partial<SessionSnapshot> & { world?: World },
+      );
+      if (parsed) return parsed;
+      // Corrupt blob — drop it and try localStorage crash pad / legacy.
+      try {
+        await kv.delete(SESSION_IDB_KEY);
+      } catch {
+        // ignore
+      }
+    }
+  } catch {
+    // Fall through to localStorage.
+  }
+
+  const legacy = legacyStorage ? loadSessionFromLocalStorage(legacyStorage) : null;
+  if (!legacy) return null;
+  // Best-effort promote to IDB; LS remains the unload crash pad.
+  try {
+    await saveSession(legacy, kv, legacyStorage);
+  } catch {
+    // Still return legacy view even if IDB write failed.
+  }
+  return legacy;
+}
+
+export async function saveSession(
+  snapshot: PersistedSession,
+  kv: KvStore = browserKv(),
+  emergencyStorage: Pick<Storage, "setItem"> | null =
+    typeof localStorage !== "undefined" ? localStorage : null,
+): Promise<void> {
+  // Sync crash pad first (survives pagehide better than in-flight IDB).
+  if (emergencyStorage) {
+    try {
+      emergencyStorage.setItem(
+        SESSION_KEY,
+        serializeSession({
+          prefs: snapshot.prefs,
+          world: snapshot.world,
+          agents: snapshot.agents,
+          follow: snapshot.follow,
+          rngState: snapshot.rngState,
+        }),
+      );
+    } catch {
+      // Quota / private mode — ignore.
+    }
+  }
+  try {
+    await kv.set(SESSION_IDB_KEY, {
+      prefs: snapshot.prefs,
+      world: snapshot.world,
+      agents: snapshot.agents,
+      follow: snapshot.follow,
+      rngState: snapshot.rngState,
+      checkpoints: snapshot.checkpoints,
+    });
   } catch {
     // Quota / private mode — ignore.
   }
@@ -131,6 +232,34 @@ function normalizeFollow(raw: unknown): FollowTarget {
 function normalizeRngState(raw: unknown): number | null {
   if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
   return raw >>> 0;
+}
+
+function normalizeCheckpoints(raw: unknown): readonly YearCheckpoint[] {
+  if (!Array.isArray(raw)) return [];
+  const out: YearCheckpoint[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== "object") continue;
+    const row = item as Partial<YearCheckpoint>;
+    if (typeof row.year !== "number" || !Number.isFinite(row.year)) continue;
+    if (!row.world || typeof row.world !== "object") continue;
+    try {
+      assertWorld(row.world as World);
+    } catch {
+      continue;
+    }
+    const agents = normalizeAgents(row.agents);
+    const rngState =
+      typeof row.rngState === "number" && Number.isFinite(row.rngState)
+        ? row.rngState >>> 0
+        : 0;
+    out.push({
+      year: Math.trunc(row.year),
+      world: { ...normalizeWorld(row.world as World), mapSvg: null },
+      agents,
+      rngState,
+    });
+  }
+  return out.sort((a, b) => a.year - b.year);
 }
 
 /** Drop follow targets that no longer exist in the loaded world/cohort. */

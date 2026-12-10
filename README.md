@@ -18,6 +18,7 @@ Pas de LLM dans le chemin critique. Pas de fork FMG.
 ```bash
 pnpm install
 pnpm test
+pnpm test:e2e          # preuve P1 (Playwright ; 1er run : pnpm --filter @back-life/web test:e2e:install)
 pnpm --filter @back-life/web dev
 ```
 
@@ -48,8 +49,8 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 
 - `pnpm --filter @back-life/agents test` vert (spawn déterministe + tick agents)
 - UI : cohorte 8–12 vies, Follow person/burg, filtre journal « Vies »
-- Replay scrubber : revenir à une année checkpointée
-- Preuve : suivre 5–8 vies sur 1–2 ans simulés (migrations / relations visibles)
+- Replay scrubber : revenir à une année checkpointée (ring + persist IndexedDB)
+- Preuve : suivre 5–8 vies sur 1–2 ans simulés (migrations / relations visibles) — `pnpm test:e2e`
 - Vue Vie (observe-only) : chronique + itinéraire carte (routes FMG si présentes, sinon vol d’oiseau)
 
 ## Suite visuelle (burgs)

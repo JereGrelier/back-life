@@ -50,6 +50,11 @@ export function createSnapshotRing(capacity = DEFAULT_CAPACITY) {
     clear(): void {
       items = [];
     },
+    /** Replace ring contents (e.g. hydrate from IndexedDB). Keeps capacity. */
+    hydrate(checkpoints: readonly YearCheckpoint[]): void {
+      const sorted = [...checkpoints].sort((a, b) => a.year - b.year);
+      items = sorted.length > max ? sorted.slice(sorted.length - max) : sorted;
+    },
     /** Restore world, reattaching display SVG from a live baseline when needed. */
     restore(
       year: number,

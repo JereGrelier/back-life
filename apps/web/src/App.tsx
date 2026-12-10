@@ -97,12 +97,13 @@ export function App() {
     }
     const current = worldRef.current;
     if (!current) return;
-    saveSession({
+    void saveSession({
       world: current,
       agents: agentsRef.current,
       follow: followRef.current,
       prefs: prefsRef.current,
       rngState: rngRef.current.getState(),
+      checkpoints: ringRef.current.list(),
     });
   }, []);
 
@@ -112,12 +113,13 @@ export function App() {
     saveTimerRef.current = window.setTimeout(() => {
       const current = worldRef.current;
       if (!current) return;
-      saveSession({
+      void saveSession({
         world: current,
         agents: agentsRef.current,
         follow: followRef.current,
         prefs: prefsRef.current,
         rngState: rngRef.current.getState(),
+        checkpoints: ringRef.current.list(),
       });
     }, 400);
   }, []);
@@ -337,14 +339,26 @@ export function App() {
   }, [loadRaw]);
 
   useEffect(() => {
-    const session = loadSession();
-    if (session) {
-      bootWorld(session.world, session.agents, session.follow, session.rngState);
-      applyPrefs(session.prefs);
-      setBooted(true);
-      return;
-    }
-    void loadFixture().finally(() => setBooted(true));
+    let cancelled = false;
+    void (async () => {
+      const session = await loadSession();
+      if (cancelled) return;
+      if (session) {
+        bootWorld(session.world, session.agents, session.follow, session.rngState);
+        if (session.checkpoints.length > 0) {
+          ringRef.current.hydrate(session.checkpoints);
+          setSnapVersion((v) => v + 1);
+        }
+        applyPrefs(session.prefs);
+        setBooted(true);
+        return;
+      }
+      await loadFixture();
+      if (!cancelled) setBooted(true);
+    })();
+    return () => {
+      cancelled = true;
+    };
   }, [applyPrefs, bootWorld, loadFixture]);
 
   useEffect(() => {

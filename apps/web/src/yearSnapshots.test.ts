@@ -40,4 +40,20 @@ describe("yearSnapshots", () => {
     expect(ring.maxYear()).toBe(2);
     expect(ring.get(3)).toBeNull();
   });
+
+  it("hydrate restores list and respects capacity", () => {
+    const ring = createSnapshotRing(3);
+    const base = createSyntheticWorld("hyd");
+    ring.hydrate(
+      [0, 1, 2, 3].map((year) => ({
+        year,
+        world: { ...base, mapSvg: null, meta: { ...base.meta, year } },
+        agents: [],
+        rngState: year,
+      })),
+    );
+    expect(ring.minYear()).toBe(1);
+    expect(ring.maxYear()).toBe(3);
+    expect(ring.get(3)?.rngState).toBe(3);
+  });
 });
