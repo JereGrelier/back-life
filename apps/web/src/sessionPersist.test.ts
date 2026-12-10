@@ -1,9 +1,16 @@
 import type { World } from "@back-life/shared";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
+import { createMemoryKv } from "./kvStore";
 import {
   DEFAULT_PREFS,
+  loadSession,
+  loadSessionFromLocalStorage,
   parseSession,
+  saveSession,
   serializeSession,
+  SESSION_KEY,
+  setSessionKv,
+  type PersistedSession,
   type SessionSnapshot,
 } from "./sessionPersist";
 
@@ -37,19 +44,123 @@ const world: World = {
   cultures: [],
   events: [],
   mapSvg: null,
+  routes: [],
+  cellRoutes: {},
 };
 
+afterEach(() => {
+  setSessionKv(null);
+});
+
 describe("sessionPersist", () => {
-  it("roundtrips snapshot", () => {
-    const snapshot: SessionSnapshot = { prefs: DEFAULT_PREFS, world };
+  it("roundtrips snapshot with agents + follow", () => {
+    const snapshot: SessionSnapshot = {
+      prefs: DEFAULT_PREFS,
+      world,
+      agents: [],
+      follow: null,
+      rngState: 99,
+    };
     const again = parseSession(serializeSession(snapshot));
     expect(again).not.toBeNull();
     expect(again!.world.meta.year).toBe(2);
     expect(again!.prefs.heatmapEnabled).toBe(true);
+    expect(again!.agents).toEqual([]);
+    expect(again!.follow).toBeNull();
+    expect(again!.rngState).toBe(99);
+  });
+
+  it("accepts legacy world-only JSON", () => {
+    const legacy = JSON.stringify({ prefs: DEFAULT_PREFS, world });
+    const again = parseSession(legacy);
+    expect(again).not.toBeNull();
+    expect(again!.agents).toEqual([]);
   });
 
   it("rejects garbage", () => {
     expect(parseSession("{")).toBeNull();
     expect(parseSession("{}")).toBeNull();
+  });
+
+  it("saves and loads session + checkpoints via kv", async () => {
+    const kv = createMemoryKv();
+    setSessionKv(kv);
+    const persisted: PersistedSession = {
+      prefs: DEFAULT_PREFS,
+      world,
+      agents: [],
+      follow: { kind: "burg", id: 1 },
+      rngState: 7,
+      checkpoints: [
+        {
+          year: 1,
+          world: { ...world, meta: { ...world.meta, year: 1 }, mapSvg: null },
+          agents: [],
+          rngState: 3,
+        },
+      ],
+    };
+    await saveSession(persisted, kv);
+    const again = await loadSession(kv);
+    expect(again?.rngState).toBe(7);
+    expect(again?.follow).toEqual({ kind: "burg", id: 1 });
+    expect(again?.checkpoints).toHaveLength(1);
+    expect(again?.checkpoints[0]?.year).toBe(1);
+  });
+
+  it("migrates localStorage v2 into kv and keeps crash pad", async () => {
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+    };
+    const legacy: SessionSnapshot = {
+      prefs: DEFAULT_PREFS,
+      world,
+      agents: [],
+      follow: null,
+      rngState: 1,
+    };
+    storage.setItem(SESSION_KEY, serializeSession(legacy));
+    expect(loadSessionFromLocalStorage(storage)).not.toBeNull();
+
+    const kv = createMemoryKv();
+    const again = await loadSession(kv, storage);
+    expect(again?.world.meta.year).toBe(2);
+    expect(again?.checkpoints).toEqual([]);
+    expect(storage.getItem(SESSION_KEY)).not.toBeNull();
+    expect(await loadSession(kv, storage)).toEqual(again);
+  });
+
+  it("drops corrupt idb blob and falls back to localStorage", async () => {
+    const memory = new Map<string, string>();
+    const storage = {
+      getItem: (k: string) => memory.get(k) ?? null,
+      setItem: (k: string, v: string) => {
+        memory.set(k, v);
+      },
+      removeItem: (k: string) => {
+        memory.delete(k);
+      },
+    };
+    storage.setItem(
+      SESSION_KEY,
+      serializeSession({
+        prefs: DEFAULT_PREFS,
+        world,
+        agents: [],
+        follow: null,
+        rngState: 5,
+      }),
+    );
+    const kv = createMemoryKv([["session.v3", { world: { nope: true } }]]);
+    const again = await loadSession(kv, storage);
+    expect(again?.rngState).toBe(5);
+    expect(await kv.get("session.v3")).toMatchObject({ rngState: 5 });
   });
 });

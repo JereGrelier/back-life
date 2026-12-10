@@ -12,7 +12,8 @@ import {
 } from "@back-life/shared";
 import { narrateEvent, type EventTextContext } from "./eventText.js";
 
-const MAX_EVENTS = 500;
+/** Soft journal cap (macro + life). Raise if long runs drop too much history. */
+const MAX_EVENTS = 2000;
 const MAX_GROWTH = 0.06;
 const MAX_DECLINE = -0.1;
 
@@ -73,6 +74,8 @@ export function tick(world: World, rng: Rng): World {
     cultures: world.cultures,
     events,
     mapSvg: world.mapSvg,
+    routes: world.routes,
+    cellRoutes: world.cellRoutes,
   };
   assertWorld(next);
   return next;

@@ -1,5 +1,6 @@
 import type { Burg, Cell, Culture, Seed, State, World } from "@back-life/shared";
 import { normalizeFmgSvgForHtml } from "./normalizeSvg.js";
+import { parseRoutesFromLines } from "./parseRoutes.js";
 
 const MIN_LINES = 26;
 
@@ -184,6 +185,8 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     };
   });
 
+  const { routes, cellRoutes } = parseRoutesFromLines(lines);
+
   return {
     meta: {
       fmgVersion,
@@ -192,7 +195,11 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
       graphHeight,
       populationRate,
       year: 0,
-      seed: options.seed ?? "back-life",
+      // Prefer caller override; else FMG header seed so cohorts diverge per map.
+      seed:
+        options.seed ??
+        ([mapSeed.trim(), mapName.trim()].filter(Boolean).join("|") ||
+          "back-life"),
       mapSeed,
     },
     cells,
@@ -201,6 +208,8 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     cultures,
     events: [],
     mapSvg,
+    routes,
+    cellRoutes,
   };
 }
 

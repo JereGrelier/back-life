@@ -1,8 +1,16 @@
-import type { Burg, SimEvent, State, World } from "@back-life/shared";
+import type { Burg, Person, SimEvent, State, World } from "@back-life/shared";
 
 export type InspectSelection =
   | { readonly kind: "burg"; readonly id: number }
-  | { readonly kind: "state"; readonly id: number };
+  | { readonly kind: "state"; readonly id: number }
+  | { readonly kind: "person"; readonly id: number };
+
+export interface BurgResidentDisplay {
+  readonly id: number;
+  readonly name: string;
+  readonly age: number;
+  readonly agendaLabel: string;
+}
 
 export interface BurgInspectData {
   readonly kind: "burg";
@@ -11,6 +19,10 @@ export interface BurgInspectData {
   readonly cultureName: string | null;
   readonly populationDisplay: string;
   readonly wealthDisplay: string;
+  /** Host-cell habitability (FMG), or null if cell missing. */
+  readonly habitabilityDisplay: string | null;
+  /** Cohort members currently at this burg (not macro population). */
+  readonly residents: readonly BurgResidentDisplay[];
   readonly events: readonly SimEvent[];
 }
 
@@ -26,7 +38,23 @@ export interface StateInspectData {
   readonly events: readonly SimEvent[];
 }
 
-export type InspectData = BurgInspectData | StateInspectData;
+export interface PersonInspectData {
+  readonly kind: "person";
+  readonly person: Person;
+  readonly burg: Burg | null;
+  readonly state: State | null;
+  readonly agendaLabel: string;
+  readonly needsDisplay: readonly { readonly key: string; readonly value: string }[];
+  readonly tiesDisplay: readonly {
+    readonly otherId: number;
+    readonly name: string;
+    readonly kind: string;
+    readonly strength: string;
+  }[];
+  readonly events: readonly SimEvent[];
+}
+
+export type InspectData = BurgInspectData | StateInspectData | PersonInspectData;
 
 /** Human-readable population (FMG units × populationRate). */
 export function formatPopulation(units: number, populationRate: number): string {
@@ -81,7 +109,11 @@ export function eventsRelatedToBurg(
   return out;
 }
 
-export function buildBurgInspect(world: World, burgId: number): BurgInspectData | null {
+export function buildBurgInspect(
+  world: World,
+  burgId: number,
+  agents: readonly Person[] = [],
+): BurgInspectData | null {
   const burg = world.burgs.find((b) => b.id === burgId);
   if (!burg) return null;
   const state = world.states.find((s) => s.id === burg.stateId) ?? null;
@@ -97,6 +129,16 @@ export function buildBurgInspect(world: World, burgId: number): BurgInspectData 
     cultureName: culture?.name ?? null,
     populationDisplay: formatPopulation(burg.population, world.meta.populationRate),
     wealthDisplay: `¤${Math.round(burg.wealth)}`,
+    habitabilityDisplay:
+      cell && Number.isFinite(cell.habitability) ? String(Math.round(cell.habitability)) : null,
+    residents: agents
+      .filter((a) => a.burgId === burg.id)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        age: a.age,
+        agendaLabel: agendaLabel(a.agenda),
+      })),
     events: eventsRelatedToBurg(world.events, burg),
   };
 }
@@ -125,10 +167,88 @@ export function buildStateInspect(world: World, stateId: number): StateInspectDa
   };
 }
 
-export function buildInspect(world: World, selection: InspectSelection): InspectData | null {
-  return selection.kind === "burg"
-    ? buildBurgInspect(world, selection.id)
-    : buildStateInspect(world, selection.id);
+export function eventsRelatedToPerson(
+  events: readonly SimEvent[],
+  personId: number,
+  limit = 8,
+): readonly SimEvent[] {
+  const out: SimEvent[] = [];
+  for (let i = events.length - 1; i >= 0 && out.length < limit; i -= 1) {
+    const event = events[i]!;
+    if (eventTouchesPerson(event, personId)) out.push(event);
+  }
+  return out;
+}
+
+export function buildPersonInspect(
+  world: World,
+  person: Person,
+  agents: readonly Person[],
+): PersonInspectData {
+  const burg = world.burgs.find((b) => b.id === person.burgId) ?? null;
+  const state = burg ? (world.states.find((s) => s.id === burg.stateId) ?? null) : null;
+  const byId = new Map(agents.map((a) => [a.id, a]));
+  return {
+    kind: "person",
+    person,
+    burg,
+    state,
+    agendaLabel: agendaLabel(person.agenda),
+    needsDisplay: [
+      { key: "Nourriture", value: pct(person.needs.food) },
+      { key: "Sûreté", value: pct(person.needs.safety) },
+      { key: "Appartenance", value: pct(person.needs.belonging) },
+      { key: "Statut", value: pct(person.needs.status) },
+    ],
+    tiesDisplay: person.ties.map((tie) => ({
+      otherId: tie.otherId,
+      name: byId.get(tie.otherId)?.name ?? `#${tie.otherId}`,
+      kind: tie.kind,
+      strength: tie.strength.toFixed(2),
+    })),
+    events: eventsRelatedToPerson(world.events, person.id),
+  };
+}
+
+export function buildInspect(
+  world: World,
+  selection: InspectSelection,
+  agents: readonly Person[] = [],
+): InspectData | null {
+  if (selection.kind === "burg") return buildBurgInspect(world, selection.id, agents);
+  if (selection.kind === "state") return buildStateInspect(world, selection.id);
+  const person = agents.find((a) => a.id === selection.id);
+  return person ? buildPersonInspect(world, person, agents) : null;
+}
+
+function agendaLabel(agenda: Person["agenda"]): string {
+  switch (agenda) {
+    case "migrate":
+      return "Migrer";
+    case "flee":
+      return "Fuir";
+    case "court":
+      return "Relations";
+    case "work":
+      return "Travailler";
+    default:
+      return "Rester";
+  }
+}
+
+function pct(v: number): string {
+  return `${Math.round(clamp01(v) * 100)}%`;
+}
+
+function clamp01(v: number): number {
+  if (v < 0) return 0;
+  if (v > 1) return 1;
+  return v;
+}
+
+function eventTouchesPerson(event: SimEvent, personId: number): boolean {
+  const p = event.payload;
+  return asPositiveInt(p.personId) === personId || asPositiveInt(p.otherId) === personId;
 }
 
 function eventTouchesState(event: SimEvent, stateId: number): boolean {
@@ -142,6 +262,7 @@ function eventTouchesState(event: SimEvent, stateId: number): boolean {
 function eventTouchesBurg(event: SimEvent, burg: Burg): boolean {
   const p = event.payload;
   if (asPositiveInt(p.burgId) === burg.id) return true;
+  if (asPositiveInt(p.fromBurgId) === burg.id) return true;
   return eventTouchesState(event, burg.stateId);
 }
 

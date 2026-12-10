@@ -4,6 +4,9 @@ export interface Rng {
   next(): number;
   nextInt(maxExclusive: number): number;
   chance(probability: number): boolean;
+  /** Opaque Mulberry32 state for checkpoint / session restore. */
+  getState(): number;
+  setState(state: number): void;
 }
 
 /** Mulberry32 — fast deterministic PRNG from a 32-bit seed. */
@@ -26,6 +29,12 @@ export function createRng(seed: Seed): Rng {
     },
     chance(probability: number): boolean {
       return next() < probability;
+    },
+    getState(): number {
+      return state >>> 0;
+    },
+    setState(nextState: number): void {
+      state = nextState >>> 0;
     },
   };
 }

@@ -1,0 +1,628 @@
+import {
+  assertCohort,
+  clampNeed,
+  type Agenda,
+  type Person,
+  type Relation,
+  type Rng,
+  type SimEvent,
+  type World,
+} from "@back-life/shared";
+import {
+  narrateAgendaShift,
+  narrateBirth,
+  narrateDeath,
+  narrateFlee,
+  narrateMeet,
+  narrateMigrate,
+  narrateTieFollowUp,
+  narrateWork,
+  type LifeShock,
+} from "./narrate.js";
+import { birthPerson, COHORT_MAX, COHORT_TARGET } from "./spawn.js";
+
+/** Soft cap on life events emitted per year across the cohort. */
+const MAX_LIFE_EVENTS_PER_YEAR = 8;
+const ADULT_MIN = 16;
+const ADULT_MAX = 52;
+
+export interface AgentTickResult {
+  readonly agents: readonly Person[];
+  readonly world: World;
+}
+
+/**
+ * Yearly agent overlay. Reads macro world; may append `life` events.
+ * Does not rewrite burg populations (macro remains source of truth).
+ */
+export function tickAgents(
+  world: World,
+  agents: readonly Person[],
+  rng: Rng,
+): AgentTickResult {
+  assertCohort(agents);
+  if (agents.length === 0) {
+    return { agents, world };
+  }
+
+  const year = world.meta.year;
+  const dangerByState = recentDanger(world);
+  const boomByState = recentBoom(world);
+  const shockByState = recentShock(world);
+
+  let eventSeq = 0;
+  const newEvents: SimEvent[] = [];
+  const pushLife = (
+    title: string,
+    body: string,
+    payload: SimEvent["payload"],
+  ): boolean => {
+    if (newEvents.length >= MAX_LIFE_EVENTS_PER_YEAR) return false;
+    eventSeq += 1;
+    newEvents.push({
+      id: `${year}-life-${eventSeq}`,
+      year,
+      kind: "life",
+      title,
+      body,
+      payload,
+    });
+    return true;
+  };
+
+  // Age + needs from local conditions
+  let next: Person[] = agents.map((person) => {
+    const burg = world.burgs.find((b) => b.id === person.burgId);
+    const stateId = burg?.stateId ?? 0;
+    const danger = dangerByState.get(stateId) ?? 0;
+    const boom = boomByState.get(stateId) ?? 0;
+    const wealthNorm = burg ? Math.min(1, burg.wealth / 80) : 0.3;
+    const popNorm = burg ? Math.min(1, burg.population / 10) : 0.3;
+    const age = person.age + 1;
+
+    const needs = {
+      food: clampNeed(person.needs.food + (boom > 0 ? 0.08 : -0.03) + (wealthNorm - 0.4) * 0.1),
+      safety: clampNeed(person.needs.safety - danger * 0.25 + 0.04),
+      belonging: clampNeed(
+        person.needs.belonging + (person.ties.length > 0 ? 0.04 : -0.03),
+      ),
+      status: clampNeed(person.needs.status + (popNorm - 0.35) * 0.08),
+    };
+
+    const agenda = age < ADULT_MIN ? "stay" : pickAgenda(needs, danger, rng);
+    return {
+      ...person,
+      age,
+      needs,
+      agenda,
+    };
+  });
+
+  // Tie drift before mortality — dead ties are pruned after.
+  {
+    const byId = indexById(next);
+    next = next.map((person) => ({
+      ...person,
+      ties: person.ties.map((tie) => driftTie(tie, person, byId.get(tie.otherId), rng)),
+    }));
+  }
+
+  // Mortality before agendas — the dead do not migrate that year.
+  {
+    const survivors: Person[] = [];
+    const deadIds = new Set<number>();
+    for (const person of next) {
+      const burg = world.burgs.find((b) => b.id === person.burgId);
+      const stateId = burg?.stateId ?? 0;
+      const danger = dangerByState.get(stateId) ?? 0;
+      if (rng.chance(deathChance(person, danger))) {
+        deadIds.add(person.id);
+        const text = narrateDeath(person, burg?.name ?? "a town", rng, {
+          shock: shockByState.get(stateId) ?? null,
+        });
+        pushLife(text.title, text.body, {
+          personId: person.id,
+          burgId: person.burgId,
+          flavour: "death",
+        });
+        continue;
+      }
+      survivors.push(person);
+    }
+    next = survivors.map((person) =>
+      deadIds.size === 0
+        ? person
+        : {
+            ...person,
+            ties: person.ties.filter((t) => !deadIds.has(t.otherId)),
+          },
+    );
+  }
+
+  // Agenda execution pass
+  const byBurg = indexByBurg(next);
+  const updated = new Map<number, Person>();
+
+  for (const person of next) {
+    const current = updated.get(person.id) ?? person;
+    const burg = world.burgs.find((b) => b.id === current.burgId);
+    const burgName = burg?.name ?? "a town";
+    const stateId = burg?.stateId ?? 0;
+    const shock = shockByState.get(stateId) ?? null;
+    const culture = cultureNameOf(world, current);
+    const opts = { cultureName: culture, shock };
+
+    if (current.agenda === "flee" || current.agenda === "migrate") {
+      const dest = pickDestination(
+        world,
+        current,
+        next,
+        updated,
+        rng,
+        current.agenda === "flee",
+      );
+      if (dest && dest.id !== current.burgId) {
+        const fromName = burgName;
+        const text =
+          current.agenda === "flee"
+            ? narrateFlee(current, fromName, dest.name, rng, opts)
+            : narrateMigrate(current, fromName, dest.name, rng, opts);
+        pushLife(text.title, text.body, {
+          personId: current.id,
+          burgId: dest.id,
+          fromBurgId: current.burgId,
+          flavour: current.agenda,
+        });
+        updated.set(current.id, {
+          ...current,
+          burgId: dest.id,
+          agenda: "stay",
+          needs: {
+            ...current.needs,
+            safety: clampNeed(current.needs.safety + 0.12),
+            belonging: clampNeed(current.needs.belonging - 0.08),
+          },
+        });
+        continue;
+      }
+    }
+
+    if (current.agenda === "court") {
+      const peers = (byBurg.get(current.burgId) ?? []).filter((p) => p.id !== current.id);
+      if (peers.length > 0) {
+        const other = peers[rng.nextInt(peers.length)]!;
+        const otherLive = updated.get(other.id) ?? other;
+        if (!hasTie(current, other.id) && rng.chance(0.55)) {
+          const kind = rng.chance(0.72) ? "friend" : "rival";
+          const strength = kind === "friend" ? 0.35 + rng.next() * 0.4 : -(0.3 + rng.next() * 0.4);
+          const text = narrateMeet(current, otherLive, burgName, kind, rng, opts);
+          pushLife(text.title, text.body, {
+            personId: current.id,
+            otherId: otherLive.id,
+            burgId: current.burgId,
+            flavour: kind,
+          });
+          updated.set(current.id, {
+            ...current,
+            ties: upsertTie(current.ties, {
+              otherId: otherLive.id,
+              kind,
+              strength,
+            }),
+            needs: {
+              ...current.needs,
+              belonging: clampNeed(
+                current.needs.belonging + (kind === "friend" ? 0.1 : -0.05),
+              ),
+            },
+            agenda: "stay",
+          });
+          updated.set(otherLive.id, {
+            ...otherLive,
+            ties: upsertTie(otherLive.ties, {
+              otherId: current.id,
+              kind,
+              strength,
+            }),
+          });
+          continue;
+        }
+      }
+    }
+
+    if (current.agenda === "work" && rng.chance(0.4)) {
+      const text = narrateWork(current, burgName, rng, opts);
+      pushLife(text.title, text.body, {
+        personId: current.id,
+        burgId: current.burgId,
+        flavour: "work",
+      });
+      updated.set(current.id, {
+        ...current,
+        needs: {
+          ...current.needs,
+          status: clampNeed(current.needs.status + 0.1),
+          food: clampNeed(current.needs.food + 0.05),
+        },
+        agenda: "stay",
+      });
+      continue;
+    }
+
+    if (person.agenda !== current.agenda && current.agenda !== "stay" && rng.chance(0.25)) {
+      const text = narrateAgendaShift(current, current.agenda, burgName, rng, opts);
+      pushLife(text.title, text.body, {
+        personId: current.id,
+        burgId: current.burgId,
+        flavour: current.agenda,
+      });
+    }
+
+    if (!updated.has(current.id)) {
+      updated.set(current.id, current);
+    }
+  }
+
+  next = next.map((p) => updated.get(p.id) ?? p);
+
+  // Follow-up beats for existing co-located friend/rival ties (O2 slice).
+  {
+    const seenPairs = new Set<string>();
+    const followUps = new Map<number, Person>();
+    for (const person of next) {
+      // Snapshot tie targets once; re-resolve live persons before each mutate.
+      const tieTargets = (followUps.get(person.id) ?? person).ties
+        .filter((t) => t.kind !== "kin")
+        .map((t) => t.otherId);
+      for (const otherId of tieTargets) {
+        if (newEvents.length >= MAX_LIFE_EVENTS_PER_YEAR) break;
+        const live = followUps.get(person.id) ?? person;
+        const tie = live.ties.find((t) => t.otherId === otherId);
+        if (!tie || tie.kind === "kin") continue;
+        const otherBase = next.find((p) => p.id === otherId);
+        if (!otherBase) continue;
+        const other = followUps.get(otherBase.id) ?? otherBase;
+        if (other.burgId !== live.burgId) continue;
+        const key =
+          live.id < other.id ? `${live.id}:${other.id}` : `${other.id}:${live.id}`;
+        if (seenPairs.has(key)) continue;
+        seenPairs.add(key);
+
+        const chance = tie.kind === "rival" ? 0.18 : 0.12;
+        if (!rng.chance(chance)) continue;
+
+        const burg = world.burgs.find((b) => b.id === live.burgId);
+        const burgName = burg?.name ?? "a town";
+        const culture = cultureNameOf(world, live);
+        const text = narrateTieFollowUp(live, other, burgName, tie.kind, rng, {
+          cultureName: culture,
+        });
+        if (
+          !pushLife(text.title, text.body, {
+            personId: live.id,
+            otherId: other.id,
+            burgId: live.burgId,
+            flavour: tie.kind,
+          })
+        ) {
+          continue;
+        }
+
+        const delta = tie.kind === "friend" ? 0.08 : -0.1;
+        const latestLive = followUps.get(live.id) ?? live;
+        const latestTie = latestLive.ties.find((t) => t.otherId === other.id) ?? tie;
+        followUps.set(latestLive.id, {
+          ...latestLive,
+          ties: upsertTie(latestLive.ties, {
+            ...latestTie,
+            strength: clampStrength(latestTie.strength + delta),
+          }),
+          needs: {
+            ...latestLive.needs,
+            belonging: clampNeed(
+              latestLive.needs.belonging + (tie.kind === "friend" ? 0.04 : -0.03),
+            ),
+          },
+        });
+        const latestOther = followUps.get(other.id) ?? other;
+        const otherTie = latestOther.ties.find((t) => t.otherId === live.id);
+        if (otherTie) {
+          followUps.set(latestOther.id, {
+            ...latestOther,
+            ties: upsertTie(latestOther.ties, {
+              ...otherTie,
+              strength: clampStrength(otherTie.strength + delta),
+            }),
+          });
+        }
+      }
+    }
+    if (followUps.size > 0) {
+      next = next.map((p) => followUps.get(p.id) ?? p);
+    }
+  }
+
+  // Soft replenishment — births toward the target cohort size.
+  if (next.length < COHORT_MAX) {
+    const underTarget = next.length < COHORT_TARGET;
+    const tryBirth = underTarget ? rng.chance(0.42) : rng.chance(0.06);
+    if (tryBirth) {
+      const parents = next.filter(
+        (p) => p.age >= ADULT_MIN && p.age <= ADULT_MAX,
+      );
+      if (parents.length > 0) {
+        const parent = parents[rng.nextInt(parents.length)]!;
+        const child = birthPerson(
+          { ...world, events: [...world.events, ...newEvents] },
+          parent,
+          next,
+          rng,
+        );
+        if (child) {
+          const burg = world.burgs.find((b) => b.id === parent.burgId);
+          const text = narrateBirth(child, parent, burg?.name ?? "a town", rng);
+          pushLife(text.title, text.body, {
+            personId: child.id,
+            otherId: parent.id,
+            burgId: child.burgId,
+            flavour: "birth",
+          });
+          const kinChild: Person = {
+            ...child,
+            ties: [{ otherId: parent.id, kind: "kin", strength: 0.7 }],
+          };
+          const parentLive = next.find((p) => p.id === parent.id) ?? parent;
+          const withKinParent: Person = {
+            ...parentLive,
+            ties: upsertTie(parentLive.ties, {
+              otherId: child.id,
+              kind: "kin",
+              strength: 0.7,
+            }),
+          };
+          next = next.map((p) => (p.id === parent.id ? withKinParent : p));
+          next = [...next, kinChild];
+        }
+      }
+    }
+  }
+
+  assertCohort(next);
+
+  // Do not re-trim the shared macro journal here — sim-core already caps events.
+  const events =
+    newEvents.length === 0 ? world.events : [...world.events, ...newEvents];
+
+  return {
+    agents: next,
+    world: events === world.events ? world : { ...world, events },
+  };
+}
+
+/** Annual death probability from age, hardship, and local danger. */
+function deathChance(person: Person, danger: number): number {
+  const hardship =
+    (1 - person.needs.food) * 0.045 +
+    (1 - person.needs.safety) * 0.035 +
+    danger * 0.07;
+
+  if (person.age < ADULT_MIN) {
+    return Math.min(0.1, 0.002 + hardship);
+  }
+
+  let p = 0.004 + hardship;
+  if (person.age >= 55) p += (person.age - 55) * 0.01;
+  if (person.age >= 75) p += (person.age - 75) * 0.025;
+  if (person.age >= 90) p += 0.2;
+  return Math.min(0.65, p);
+}
+
+function pickAgenda(
+  needs: Person["needs"],
+  danger: number,
+  rng: Rng,
+): Agenda {
+  if (danger > 0.6 || needs.safety < 0.35) {
+    return rng.chance(0.7) ? "flee" : "migrate";
+  }
+  const scores: { agenda: Agenda; score: number }[] = [
+    { agenda: "stay", score: 0.35 + needs.belonging * 0.3 },
+    { agenda: "work", score: (1 - needs.status) * 0.55 + (1 - needs.food) * 0.2 },
+    { agenda: "court", score: (1 - needs.belonging) * 0.7 },
+    { agenda: "migrate", score: (1 - needs.food) * 0.35 + (1 - needs.status) * 0.2 },
+    { agenda: "flee", score: (1 - needs.safety) * 0.5 },
+  ];
+  // Softmax-ish: pick weighted
+  const shifted = scores.map((s) => ({
+    ...s,
+    score: Math.max(0.05, s.score + rng.next() * 0.08),
+  }));
+  const total = shifted.reduce((sum, s) => sum + s.score, 0);
+  let roll = rng.next() * total;
+  for (const entry of shifted) {
+    roll -= entry.score;
+    if (roll <= 0) return entry.agenda;
+  }
+  return "stay";
+}
+
+function pickDestination(
+  world: World,
+  person: Person,
+  cohort: readonly Person[],
+  updated: ReadonlyMap<number, Person>,
+  rng: Rng,
+  fleeing: boolean,
+): World["burgs"][number] | null {
+  const current = world.burgs.find((b) => b.id === person.burgId);
+  if (!current) return world.burgs.find((b) => b.id > 0) ?? null;
+
+  const candidates = world.burgs.filter((b) => b.id > 0 && b.id !== current.id);
+  if (candidates.length === 0) return null;
+
+  const sameState = candidates.filter((b) => b.stateId === current.stateId);
+  const pool =
+    fleeing && sameState.length > 0 && rng.chance(0.35)
+      ? candidates.filter((b) => b.stateId !== current.stateId)
+      : sameState.length > 0 && rng.chance(0.65)
+        ? sameState
+        : candidates;
+
+  const liveBurg = (otherId: number): number | null => {
+    const live = updated.get(otherId) ?? cohort.find((p) => p.id === otherId);
+    return live ? live.burgId : null;
+  };
+
+  const socialBonus = (burgId: number): number => {
+    let bonus = 0;
+    for (const tie of person.ties) {
+      if (tie.kind === "rival") continue;
+      if (liveBurg(tie.otherId) === burgId) {
+        bonus += tie.kind === "kin" ? 90 : 35 * Math.max(0.2, Math.abs(tie.strength));
+      }
+    }
+    return bonus;
+  };
+
+  // Prefer safer/richer nearby, and burgs where kin/friends already live.
+  const ranked = [...pool].sort((a, b) => {
+    const da = dist2(current, a);
+    const db = dist2(current, b);
+    const scoreA = a.wealth * 2 + a.population - Math.sqrt(da) * 0.02 + socialBonus(a.id);
+    const scoreB = b.wealth * 2 + b.population - Math.sqrt(db) * 0.02 + socialBonus(b.id);
+    return scoreB - scoreA;
+  });
+  const top = ranked.slice(0, Math.min(4, ranked.length));
+  if (top.length === 0) return null;
+  // Weight toward better ranks so kin/wealth bias is audible, not diluted.
+  const weights = top.map((_, i) => 1 / (i + 1));
+  const total = weights.reduce((sum, w) => sum + w, 0);
+  let roll = rng.next() * total;
+  for (let i = 0; i < top.length; i += 1) {
+    roll -= weights[i]!;
+    if (roll <= 0) return top[i]!;
+  }
+  return top[top.length - 1]!;
+}
+
+function driftTie(
+  tie: Relation,
+  person: Person,
+  other: Person | undefined,
+  rng: Rng,
+): Relation {
+  const coLocated = other != null && other.burgId === person.burgId;
+  let delta = (rng.next() - 0.5) * 0.06;
+  if (tie.kind === "friend") delta += coLocated ? 0.03 : -0.025;
+  else if (tie.kind === "rival") delta += coLocated ? -0.04 : 0.015;
+  else delta += 0.01; // kin slowly holds
+  return { ...tie, strength: clampStrength(tie.strength + delta) };
+}
+
+function clampStrength(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  if (value < -1) return -1;
+  if (value > 1) return 1;
+  return value;
+}
+
+function cultureNameOf(world: World, person: Person): string | undefined {
+  if (person.cultureId <= 0) return undefined;
+  return world.cultures.find((c) => c.id === person.cultureId)?.name;
+}
+
+function dist2(
+  a: { readonly x: number; readonly y: number },
+  b: { readonly x: number; readonly y: number },
+): number {
+  const dx = a.x - b.x;
+  const dy = a.y - b.y;
+  return dx * dx + dy * dy;
+}
+
+function indexByBurg(agents: readonly Person[]): Map<number, Person[]> {
+  const map = new Map<number, Person[]>();
+  for (const person of agents) {
+    const list = map.get(person.burgId);
+    if (list) list.push(person);
+    else map.set(person.burgId, [person]);
+  }
+  return map;
+}
+
+function indexById(agents: readonly Person[]): Map<number, Person> {
+  return new Map(agents.map((p) => [p.id, p]));
+}
+
+function hasTie(person: Person, otherId: number): boolean {
+  return person.ties.some((t) => t.otherId === otherId);
+}
+
+function upsertTie(ties: readonly Relation[], tie: Relation): readonly Relation[] {
+  const without = ties.filter((t) => t.otherId !== tie.otherId);
+  return [...without, tie];
+}
+
+function recentDanger(world: World): Map<number, number> {
+  const map = new Map<number, number>();
+  const year = world.meta.year;
+  for (const event of world.events) {
+    if (event.year < year - 1) continue;
+    if (event.kind !== "war" && event.kind !== "plague" && event.kind !== "famine") {
+      continue;
+    }
+    const ids = [
+      event.payload.stateId,
+      event.payload.attacker,
+      event.payload.defender,
+      event.payload.a,
+      event.payload.b,
+    ];
+    for (const raw of ids) {
+      const id = typeof raw === "number" ? raw : Number(raw);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      map.set(id, Math.min(1, (map.get(id) ?? 0) + (event.kind === "war" ? 0.55 : 0.4)));
+    }
+  }
+  return map;
+}
+
+function recentBoom(world: World): Map<number, number> {
+  const map = new Map<number, number>();
+  const year = world.meta.year;
+  for (const event of world.events) {
+    if (event.year < year - 1) continue;
+    if (event.kind !== "boom") continue;
+    const id = typeof event.payload.stateId === "number" ? event.payload.stateId : 0;
+    if (id > 0) map.set(id, 1);
+  }
+  return map;
+}
+
+/** Strongest recent macro shock per state (war > plague > famine). */
+function recentShock(world: World): Map<number, LifeShock> {
+  const rank: Record<LifeShock, number> = { famine: 1, plague: 2, war: 3 };
+  const map = new Map<number, LifeShock>();
+  const year = world.meta.year;
+  for (const event of world.events) {
+    if (event.year < year - 1) continue;
+    if (event.kind !== "war" && event.kind !== "plague" && event.kind !== "famine") {
+      continue;
+    }
+    const shock = event.kind as LifeShock;
+    const ids = [
+      event.payload.stateId,
+      event.payload.attacker,
+      event.payload.defender,
+      event.payload.a,
+      event.payload.b,
+    ];
+    for (const raw of ids) {
+      const id = typeof raw === "number" ? raw : Number(raw);
+      if (!Number.isFinite(id) || id <= 0) continue;
+      const prev = map.get(id);
+      if (!prev || rank[shock] >= rank[prev]) map.set(id, shock);
+    }
+  }
+  return map;
+}

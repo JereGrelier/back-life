@@ -85,8 +85,58 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #backlife-focus,
     #backlife-flash,
     #backlife-heat,
-    #backlife-labels {
+    #backlife-labels,
+    #backlife-itinerary {
       pointer-events: none;
+    }
+    #backlife-itinerary .life-path {
+      fill: none;
+      stroke: #2f5f6a;
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 5;
+      opacity: 0.92;
+    }
+    #backlife-itinerary .life-stop {
+      fill: #fff8f0;
+      stroke: #2f5f6a;
+      stroke-width: 1.7;
+    }
+    #backlife-itinerary .life-stop.start {
+      fill: #e8f2f4;
+    }
+    #backlife-itinerary .life-stop.current {
+      fill: #2f5f6a;
+      stroke: #f5f0e6;
+    }
+    #backlife-itinerary .life-stop-index {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 9px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      fill: #2f5f6a;
+      pointer-events: none;
+    }
+    #backlife-itinerary .life-stop-index.current {
+      fill: #f5f0e6;
+    }
+    #backlife-itinerary .life-stop-label {
+      font-family: Georgia, "Times New Roman", serif;
+      font-size: 9px;
+      text-anchor: middle;
+      fill: #1c1914;
+      stroke: #f5f0e6;
+      stroke-width: 3px;
+      paint-order: stroke;
+      pointer-events: none;
+    }
+    #backlife-itinerary .life-arrow {
+      fill: #2f5f6a;
+      stroke: #f5f0e6;
+      stroke-width: 0.8;
+      opacity: 0.95;
     }
     #backlife-flash .flash-hit {
       pointer-events: auto;
@@ -169,6 +219,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let pointerMoved = false;
     let focusGroup = null;
     let overlayRoot = null;
+    let itineraryLayer = null;
     let heatLayer = null;
     let ownershipLayer = null;
     let burgsLayer = null;
@@ -431,8 +482,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       burgsLayer.setAttribute("data-layer", "burgs");
       flashLayer = document.createElementNS(NS, "g");
       flashLayer.setAttribute("id", "backlife-flash");
+      itineraryLayer = document.createElementNS(NS, "g");
+      itineraryLayer.setAttribute("id", "backlife-itinerary");
       overlayRoot.appendChild(heatLayer);
       overlayRoot.appendChild(ownershipLayer);
+      overlayRoot.appendChild(itineraryLayer);
       overlayRoot.appendChild(burgsLayer);
       overlayRoot.appendChild(flashLayer);
       svg.appendChild(overlayRoot);
@@ -513,6 +567,107 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     function clearFocus() {
       if (!focusGroup) return;
       focusGroup.style.display = "none";
+    }
+
+    function applyItinerary(payload) {
+      ensureOverlay();
+      if (!itineraryLayer) return;
+      itineraryLayer.innerHTML = "";
+      const points = (payload && payload.points) || [];
+      const stops = (payload && payload.stops) || [];
+      if (!points.length && !stops.length) return;
+
+      if (points.length >= 2) {
+        const d = points
+          .map(function (p, i) {
+            const cmd = i === 0 ? "M" : "L";
+            return cmd + " " + Number(p.x) + " " + Number(p.y);
+          })
+          .join(" ");
+        const path = document.createElementNS(NS, "path");
+        path.setAttribute("class", "life-path");
+        path.setAttribute("d", d);
+        itineraryLayer.appendChild(path);
+      }
+
+      // Direction chevrons between consecutive checkpoints.
+      for (let i = 1; i < stops.length; i++) {
+        const a = stops[i - 1];
+        const b = stops[i];
+        if (!Number.isFinite(a.x) || !Number.isFinite(a.y) || !Number.isFinite(b.x) || !Number.isFinite(b.y)) {
+          continue;
+        }
+        const dx = b.x - a.x;
+        const dy = b.y - a.y;
+        const len = Math.hypot(dx, dy);
+        if (len < 12) continue;
+        const mx = (a.x + b.x) / 2;
+        const my = (a.y + b.y) / 2;
+        const angle = (Math.atan2(dy, dx) * 180) / Math.PI;
+        const arrow = document.createElementNS(NS, "path");
+        arrow.setAttribute("class", "life-arrow");
+        arrow.setAttribute("d", "M -5,-3.5 L 5,0 L -5,3.5 Z");
+        arrow.setAttribute(
+          "transform",
+          "translate(" + mx + "," + my + ") rotate(" + angle + ")",
+        );
+        itineraryLayer.appendChild(arrow);
+      }
+
+      for (let i = 0; i < stops.length; i++) {
+        const s = stops[i];
+        if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
+        const n = Number(s.index) > 0 ? Number(s.index) : i + 1;
+        const isStart = i === 0;
+        const isCurrent = i === stops.length - 1;
+        const g = document.createElementNS(NS, "g");
+        g.setAttribute("transform", "translate(" + s.x + "," + s.y + ")");
+
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute(
+          "class",
+          "life-stop" + (isCurrent ? " current" : isStart ? " start" : ""),
+        );
+        c.setAttribute("r", isStart || isCurrent ? "8" : "7");
+        g.appendChild(c);
+
+        const idx = document.createElementNS(NS, "text");
+        idx.setAttribute("class", "life-stop-index" + (isCurrent ? " current" : ""));
+        idx.setAttribute("y", "0.5");
+        idx.textContent = String(n);
+        g.appendChild(idx);
+
+        const label = typeof s.label === "string" ? s.label.trim() : "";
+        if (label) {
+          const t = document.createElementNS(NS, "text");
+          t.setAttribute("class", "life-stop-label");
+          t.setAttribute("y", "-12");
+          const year = Number.isFinite(s.year) ? " · an " + s.year : "";
+          t.textContent = n + ". " + label + year;
+          g.appendChild(t);
+        }
+
+        itineraryLayer.appendChild(g);
+      }
+
+      if (points.length >= 1) {
+        let minX = points[0].x, maxX = points[0].x, minY = points[0].y, maxY = points[0].y;
+        for (let i = 1; i < points.length; i++) {
+          minX = Math.min(minX, points[i].x);
+          maxX = Math.max(maxX, points[i].x);
+          minY = Math.min(minY, points[i].y);
+          maxY = Math.max(maxY, points[i].y);
+        }
+        const pad = Math.max(40, (maxX - minX) * 0.15, (maxY - minY) * 0.15);
+        const midX = (minX + maxX) / 2;
+        const midY = (minY + maxY) / 2;
+        const span = Math.max(maxX - minX + pad * 2, maxY - minY + pad * 2, 80);
+        const { w: vw, h: vh } = viewSize();
+        zoom = Math.min(5, Math.max(1.2, Math.min(vw, vh) / span));
+        cx = midX;
+        cy = midY;
+        applyNow();
+      }
     }
 
     function upsertOwnership(dot, cellRadius) {
@@ -781,6 +936,14 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
       if (data.type === "back-life-world-delta") {
         applyDelta(data);
+        return;
+      }
+      if (data.type === "back-life-itinerary") {
+        applyItinerary(data);
+        return;
+      }
+      if (data.type === "back-life-itinerary-clear") {
+        applyItinerary({ points: [], stops: [] });
       }
     });
 

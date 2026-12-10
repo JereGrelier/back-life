@@ -1,4 +1,4 @@
-import type { World } from "@back-life/shared";
+import type { PathPoint, World } from "@back-life/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildBurgLabels } from "./burgLabels";
 import type { MapFocus } from "./eventFocus";
@@ -20,6 +20,19 @@ import {
   type WorldDeltaState,
 } from "./worldDelta";
 
+export interface ItineraryStopMarker {
+  readonly x: number;
+  readonly y: number;
+  readonly index: number;
+  readonly label: string;
+  readonly year: number;
+}
+
+export interface ItineraryOverlay {
+  readonly points: readonly PathPoint[];
+  readonly stops: readonly ItineraryStopMarker[];
+}
+
 interface PendingDelta {
   year: number;
   cellRadius: number;
@@ -34,6 +47,7 @@ interface PendingDelta {
 interface MapViewProps {
   world: World;
   focus: MapFocus | null;
+  itinerary?: ItineraryOverlay | null;
   heatmapEnabled: boolean;
   driftEnabled: boolean;
   glyphsEnabled: boolean;
@@ -44,6 +58,7 @@ interface MapViewProps {
 export function MapView({
   world,
   focus,
+  itinerary = null,
   heatmapEnabled,
   driftEnabled,
   glyphsEnabled,
@@ -57,6 +72,7 @@ export function MapView({
         title={world.meta.mapName}
         world={world}
         focus={focus}
+        itinerary={itinerary}
         heatmapEnabled={heatmapEnabled}
         driftEnabled={driftEnabled}
         glyphsEnabled={glyphsEnabled}
@@ -69,6 +85,7 @@ export function MapView({
     <CellFallbackMap
       world={world}
       focus={focus}
+      itinerary={itinerary}
       heatmapEnabled={heatmapEnabled}
       onBurgSelect={onBurgSelect}
       onEventSelect={onEventSelect}
@@ -81,6 +98,7 @@ function FmgSvgFrame({
   title,
   world,
   focus,
+  itinerary,
   heatmapEnabled,
   driftEnabled,
   glyphsEnabled,
@@ -91,6 +109,7 @@ function FmgSvgFrame({
   title: string;
   world: World;
   focus: MapFocus | null;
+  itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;
   driftEnabled: boolean;
   glyphsEnabled: boolean;
@@ -245,6 +264,27 @@ function FmgSvgFrame({
   }, [focus, ready]);
 
   useEffect(() => {
+    if (!ready) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    if (
+      itinerary &&
+      (itinerary.points.length > 0 || itinerary.stops.length > 0)
+    ) {
+      win.postMessage(
+        {
+          type: "back-life-itinerary",
+          points: itinerary.points,
+          stops: itinerary.stops,
+        },
+        "*",
+      );
+    } else {
+      win.postMessage({ type: "back-life-itinerary-clear" }, "*");
+    }
+  }, [itinerary, ready]);
+
+  useEffect(() => {
     enqueueWorldDelta(world, heatmapEnabled, driftEnabled, glyphsEnabled);
   }, [world, heatmapEnabled, driftEnabled, glyphsEnabled]);
 
@@ -290,12 +330,14 @@ function FmgSvgFrame({
 function CellFallbackMap({
   world,
   focus,
+  itinerary,
   heatmapEnabled,
   onBurgSelect,
   onEventSelect,
 }: {
   world: World;
   focus: MapFocus | null;
+  itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
   onEventSelect: (eventId: string) => void;
@@ -392,6 +434,72 @@ function CellFallbackMap({
             onSelect={() => onEventSelect(flash.eventId)}
           />
         ))}
+        {itinerary && itinerary.points.length >= 2 ? (
+          <path
+            d={itinerary.points
+              .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+              .join(" ")}
+            fill="none"
+            stroke="#2f5f6a"
+            strokeWidth={2.2}
+            strokeDasharray="7 5"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+        ) : null}
+        {itinerary?.stops.map((stop, i, arr) => {
+          const prev = i > 0 ? arr[i - 1] : null;
+          const isCurrent = i === arr.length - 1;
+          const angle =
+            prev != null
+              ? (Math.atan2(stop.y - prev.y, stop.x - prev.x) * 180) / Math.PI
+              : 0;
+          return (
+            <g key={`stop-${stop.index}-${i}`}>
+              {prev != null && Math.hypot(stop.x - prev.x, stop.y - prev.y) >= 12 ? (
+                <path
+                  d="M -5,-3.5 L 5,0 L -5,3.5 Z"
+                  fill="#2f5f6a"
+                  stroke="#f5f0e6"
+                  strokeWidth={0.8}
+                  transform={`translate(${(prev.x + stop.x) / 2}, ${(prev.y + stop.y) / 2}) rotate(${angle})`}
+                />
+              ) : null}
+              <circle
+                cx={stop.x}
+                cy={stop.y}
+                r={i === 0 || isCurrent ? 8 : 7}
+                fill={isCurrent ? "#2f5f6a" : "#fff8f0"}
+                stroke="#2f5f6a"
+                strokeWidth={1.6}
+              />
+              <text
+                x={stop.x}
+                y={stop.y + 0.5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={9}
+                fontWeight={700}
+                fill={isCurrent ? "#f5f0e6" : "#2f5f6a"}
+              >
+                {stop.index}
+              </text>
+              <text
+                x={stop.x}
+                y={stop.y - 12}
+                textAnchor="middle"
+                fontSize={9}
+                fill="#1c1914"
+                stroke="#f5f0e6"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
+                {stop.index}. {stop.label}
+                {Number.isFinite(stop.year) ? ` · an ${stop.year}` : ""}
+              </text>
+            </g>
+          );
+        })}
         {focus ? (
           <g transform={`translate(${focus.x}, ${focus.y})`}>
             <circle r={18} fill="none" stroke="#f0c24b" strokeWidth={3} />

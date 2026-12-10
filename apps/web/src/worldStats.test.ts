@@ -36,6 +36,8 @@ const world: World = {
     { id: "3", year: 3, kind: "war", title: "now war", body: "", payload: {} },
   ],
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
   cultures: [],
 };
 

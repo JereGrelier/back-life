@@ -8,6 +8,9 @@ interface InspectPanelProps {
   onSelectEvent: (event: SimEvent) => void;
   onSelectState?: (stateId: number) => void;
   onSelectBurg?: (burgId: number) => void;
+  onSelectPerson?: (personId: number) => void;
+  onFollow?: () => void;
+  following?: boolean;
 }
 
 export function InspectPanel({
@@ -16,17 +19,39 @@ export function InspectPanel({
   onSelectEvent,
   onSelectState,
   onSelectBurg,
+  onSelectPerson,
+  onFollow,
+  following = false,
 }: InspectPanelProps) {
+  const label =
+    data.kind === "burg"
+      ? `Fiche ${data.burg.name}`
+      : data.kind === "state"
+        ? `Fiche ${data.state.name}`
+        : `Fiche ${data.person.name}`;
+
   return (
-    <div
-      className="burg-inspect"
-      role="dialog"
-      aria-label={data.kind === "burg" ? `Fiche ${data.burg.name}` : `Fiche ${data.state.name}`}
-    >
+    <div className="burg-inspect" role="dialog" aria-label={label}>
       {data.kind === "burg" ? (
-        <BurgBody data={data} onClose={onClose} onSelectState={onSelectState} />
-      ) : (
+        <BurgBody
+          data={data}
+          onClose={onClose}
+          onSelectState={onSelectState}
+          onSelectPerson={onSelectPerson}
+          onFollow={onFollow}
+          following={following}
+        />
+      ) : data.kind === "state" ? (
         <StateBody data={data} onClose={onClose} onSelectBurg={onSelectBurg} />
+      ) : (
+        <PersonBody
+          data={data}
+          onClose={onClose}
+          onSelectBurg={onSelectBurg}
+          onSelectPerson={onSelectPerson}
+          onFollow={onFollow}
+          following={following}
+        />
       )}
 
       <div className="burg-inspect-events">
@@ -57,12 +82,26 @@ function BurgBody({
   data,
   onClose,
   onSelectState,
+  onSelectPerson,
+  onFollow,
+  following,
 }: {
   data: Extract<InspectData, { kind: "burg" }>;
   onClose: () => void;
   onSelectState?: (stateId: number) => void;
+  onSelectPerson?: (personId: number) => void;
+  onFollow?: () => void;
+  following: boolean;
 }) {
-  const { burg, state, cultureName, populationDisplay, wealthDisplay } = data;
+  const {
+    burg,
+    state,
+    cultureName,
+    populationDisplay,
+    wealthDisplay,
+    habitabilityDisplay,
+    residents,
+  } = data;
   return (
     <>
       <div className="burg-inspect-header">
@@ -70,9 +109,16 @@ function BurgBody({
           <h2>{burg.name}</h2>
           <p className="burg-inspect-sub">{burg.capital ? "Capitale" : "Burg"}</p>
         </div>
-        <button type="button" className="burg-inspect-close" onClick={onClose} aria-label="Fermer">
-          ×
-        </button>
+        <div className="burg-inspect-actions">
+          {onFollow ? (
+            <button type="button" className={following ? "is-active" : undefined} onClick={onFollow}>
+              {following ? "Ne plus suivre" : "Suivre"}
+            </button>
+          ) : null}
+          <button type="button" className="burg-inspect-close" onClick={onClose} aria-label="Fermer">
+            ×
+          </button>
+        </div>
       </div>
       <dl className="burg-inspect-stats">
         <div>
@@ -113,7 +159,40 @@ function BurgBody({
             <dd>{cultureName}</dd>
           </div>
         ) : null}
+        {habitabilityDisplay ? (
+          <div>
+            <dt>Habitabilité</dt>
+            <dd>{habitabilityDisplay}</dd>
+          </div>
+        ) : null}
       </dl>
+      <div className="burg-inspect-events">
+        <h3>Vies présentes</h3>
+        {residents.length === 0 ? (
+          <p className="empty">Aucune vie de la cohorte ici.</p>
+        ) : (
+          <ul className="tie-list">
+            {residents.map((resident) => (
+              <li key={resident.id}>
+                {onSelectPerson ? (
+                  <button
+                    type="button"
+                    className="inspect-link"
+                    onClick={() => onSelectPerson(resident.id)}
+                  >
+                    {resident.name}
+                  </button>
+                ) : (
+                  <span>{resident.name}</span>
+                )}{" "}
+                <span className="meta">
+                  {resident.age} ans · {resident.agendaLabel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }
@@ -185,6 +264,101 @@ function StateBody({
           </div>
         ) : null}
       </dl>
+    </>
+  );
+}
+
+function PersonBody({
+  data,
+  onClose,
+  onSelectBurg,
+  onSelectPerson,
+  onFollow,
+  following,
+}: {
+  data: Extract<InspectData, { kind: "person" }>;
+  onClose: () => void;
+  onSelectBurg?: (burgId: number) => void;
+  onSelectPerson?: (personId: number) => void;
+  onFollow?: () => void;
+  following: boolean;
+}) {
+  const { person, burg, state, agendaLabel, needsDisplay, tiesDisplay } = data;
+  return (
+    <>
+      <div className="burg-inspect-header">
+        <div>
+          <h2>{person.name}</h2>
+          <p className="burg-inspect-sub">
+            {person.age} ans · {agendaLabel}
+            {burg ? ` · ${burg.name}` : ""}
+          </p>
+        </div>
+        <div className="burg-inspect-actions">
+          {onFollow ? (
+            <button type="button" className={following ? "is-active" : undefined} onClick={onFollow}>
+              {following ? "Ne plus suivre" : "Suivre"}
+            </button>
+          ) : null}
+          <button type="button" className="burg-inspect-close" onClick={onClose} aria-label="Fermer">
+            ×
+          </button>
+        </div>
+      </div>
+      <dl className="burg-inspect-stats">
+        {needsDisplay.map((n) => (
+          <div key={n.key}>
+            <dt>{n.key}</dt>
+            <dd>{n.value}</dd>
+          </div>
+        ))}
+        <div>
+          <dt>Burg</dt>
+          <dd>
+            {burg && onSelectBurg ? (
+              <button type="button" className="inspect-link" onClick={() => onSelectBurg(burg.id)}>
+                {burg.name}
+              </button>
+            ) : (
+              (burg?.name ?? "—")
+            )}
+          </dd>
+        </div>
+        {state ? (
+          <div>
+            <dt>Pays</dt>
+            <dd>
+              <span className="swatch" style={{ background: state.color }} />
+              {state.name}
+            </dd>
+          </div>
+        ) : null}
+      </dl>
+      {tiesDisplay.length > 0 ? (
+        <div className="burg-inspect-events">
+          <h3>Relations</h3>
+          <ul className="tie-list">
+            {tiesDisplay.map((tie) => (
+              <li key={tie.otherId}>
+                {onSelectPerson ? (
+                  <button
+                    type="button"
+                    className="inspect-link"
+                    onClick={() => onSelectPerson(tie.otherId)}
+                  >
+                    {tie.name}
+                  </button>
+                ) : (
+                  <span>{tie.name}</span>
+                )}{" "}
+                <span className="meta">
+                  {tie.kind} · {tie.strength}
+                </span>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
     </>
   );
 }

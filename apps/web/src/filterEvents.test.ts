@@ -40,6 +40,8 @@ const world: World = {
   ],
   events,
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
   cultures: [],
 };
 

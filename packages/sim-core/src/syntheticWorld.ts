@@ -120,5 +120,7 @@ export function createSyntheticWorld(seed = "synthetic"): World {
     events: [],
     cultures: [],
     mapSvg: null,
+    routes: [],
+    cellRoutes: {},
   };
 }

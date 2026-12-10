@@ -74,6 +74,8 @@ describe("buildBurgVisuals", () => {
       events: [],
       cultures: [],
       mapSvg: null,
+    routes: [],
+    cellRoutes: {},
     };
 
     const visuals = buildBurgVisuals(world);
