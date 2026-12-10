@@ -15,4 +15,16 @@ describe("createRng", () => {
     const b = createRng("b");
     expect(a.next()).not.toBe(b.next());
   });
+
+  it("roundtrips opaque state", () => {
+    const a = createRng("state");
+    a.next();
+    a.nextInt(10);
+    const frozen = a.getState();
+    const nextA = a.next();
+
+    const b = createRng("state");
+    b.setState(frozen);
+    expect(b.next()).toBe(nextA);
+  });
 });

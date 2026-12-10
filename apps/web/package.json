@@ -11,6 +11,7 @@
     "test": "vitest run"
   },
   "dependencies": {
+    "@back-life/agents": "workspace:*",
     "@back-life/fmg-import": "workspace:*",
     "@back-life/shared": "workspace:*",
     "@back-life/sim-core": "workspace:*",

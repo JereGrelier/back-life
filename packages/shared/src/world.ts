@@ -9,7 +9,36 @@ export type EventKind =
   | "border_shift"
   | "war"
   | "peace"
-  | "info";
+  | "info"
+  | "life";
+
+export type Agenda = "stay" | "migrate" | "court" | "work" | "flee";
+
+export type RelationKind = "friend" | "rival" | "kin";
+
+export interface Needs {
+  readonly food: number;
+  readonly safety: number;
+  readonly belonging: number;
+  readonly status: number;
+}
+
+export interface Relation {
+  readonly otherId: number;
+  readonly kind: RelationKind;
+  readonly strength: number;
+}
+
+export interface Person {
+  readonly id: number;
+  readonly name: string;
+  readonly burgId: number;
+  readonly age: number;
+  readonly cultureId: number;
+  readonly needs: Needs;
+  readonly agenda: Agenda;
+  readonly ties: readonly Relation[];
+}
 
 export interface WorldMeta {
   readonly fmgVersion: string;

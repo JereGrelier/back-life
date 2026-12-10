@@ -7,10 +7,11 @@ Pas de LLM dans le chemin critique. Pas de fork FMG.
 ## Stack
 
 - pnpm workspaces + Turborepo
-- `packages/shared` — types `World` + RNG déterministe
+- `packages/shared` — types `World` / `Person` + RNG déterministe
 - `packages/fmg-import` — parse `.map` → `World`
 - `packages/sim-core` — tick annuel (pop, wealth, war/events)
-- `apps/web` — Vite + React (import, carte, journal, time controls)
+- `packages/agents` — cohorte notable (needs, agendas, relations, migrations)
+- `apps/web` — Vite + React (import, carte, journal, follow, replay)
 
 ## Setup
 
@@ -42,6 +43,13 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 - `pnpm --filter @back-life/fmg-import test` vert
 - `pnpm --filter @back-life/sim-core test` : déterminisme + 50 ticks sans NaN
 - UI : fixture → Play 50 ans → journal non vide, burgs colorés par État
+
+## Critère P1
+
+- `pnpm --filter @back-life/agents test` vert (spawn déterministe + tick agents)
+- UI : cohorte 8–12 vies, Follow person/burg, filtre journal « Vies »
+- Replay scrubber : revenir à une année checkpointée
+- Preuve : suivre 5–8 vies sur 1–2 ans simulés (migrations / relations visibles)
 
 ## Suite visuelle (burgs)
 

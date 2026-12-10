@@ -20,6 +20,9 @@ importers:
 
   apps/web:
     dependencies:
+      '@back-life/agents':
+        specifier: workspace:*
+        version: link:../../packages/agents
       '@back-life/fmg-import':
         specifier: workspace:*
         version: link:../../packages/fmg-import
@@ -51,6 +54,22 @@ importers:
       vite:
         specifier: ^6.0.5
         version: 6.4.6(@types/node@26.6.11)
+      vitest:
+        specifier: ^2.1.8
+        version: 2.1.9(@types/node@26.6.11)
+
+  packages/agents:
+    dependencies:
+      '@back-life/shared':
+        specifier: workspace:*
+        version: link:../shared
+    devDependencies:
+      '@back-life/sim-core':
+        specifier: workspace:*
+        version: link:../sim-core
+      typescript:
+        specifier: ^5.7.2
+        version: 5.9.3
       vitest:
         specifier: ^2.1.8
         version: 2.1.9(@types/node@26.6.11)

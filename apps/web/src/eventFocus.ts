@@ -14,6 +14,14 @@ export function resolveEventFocus(
 ): MapFocus | null {
   const p = event.payload;
 
+  const burgId = asPositiveInt(p.burgId) ?? asPositiveInt(p.fromBurgId);
+  if (burgId !== null) {
+    const burg = world.burgs.find((b) => b.id === burgId);
+    if (burg) {
+      return { x: burg.x, y: burg.y, label: event.title, token };
+    }
+  }
+
   const cellId = asPositiveInt(p.cellId);
   if (cellId !== null) {
     const cell = world.cells.find((c) => c.id === cellId);

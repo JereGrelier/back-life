@@ -106,10 +106,141 @@ button.primary {
   overflow: hidden;
 }
 
+.layout-p1 {
+  grid-template-columns: minmax(0, 1.5fr) minmax(300px, 0.95fr);
+}
+
+.side-stack {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  background: var(--panel);
+  border-left: 1px solid var(--line);
+}
+
+.side-stack .side-panel {
+  flex: 1;
+  min-height: 0;
+  border-left: 0;
+}
+
+.cohort-panel {
+  flex: 0 0 auto;
+  max-height: 38%;
+  display: flex;
+  flex-direction: column;
+  border-bottom: 1px solid var(--line);
+  overflow: hidden;
+}
+
+.cohort-panel .journal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.cohort-clear {
+  padding: 0.15rem 0.45rem;
+  font-size: 0.75rem;
+}
+
+.cohort-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  min-height: 0;
+}
+
+.cohort-list li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem;
+  border-bottom: 1px solid var(--line);
+  align-items: stretch;
+}
+
+.cohort-item {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.1rem;
+  width: 100%;
+  text-align: left;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  padding: 0.45rem 0.75rem;
+  color: inherit;
+}
+
+.cohort-item:hover {
+  background: #f0e8da;
+}
+
+.cohort-item.is-selected {
+  background: #e7d7bf;
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.cohort-item.is-followed {
+  box-shadow: inset 3px 0 0 #5a7a4a;
+}
+
+.cohort-name {
+  font-weight: 600;
+  font-size: 0.9rem;
+}
+
+.cohort-follow {
+  margin: 0.35rem 0.5rem 0.35rem 0;
+  padding: 0.15rem 0.4rem;
+  font-size: 0.72rem;
+  align-self: center;
+}
+
+.replay-bar {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.35rem;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  background: var(--panel);
+}
+
+.replay-bar input[type="range"] {
+  width: 8rem;
+}
+
+.burg-inspect-actions {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.tie-list {
+  list-style: none;
+  margin: 0;
+  padding: 0 0.85rem 0.75rem;
+  font-size: 0.85rem;
+}
+
+.tie-list li {
+  padding: 0.2rem 0;
+}
+
 @media (max-width: 900px) {
   .layout {
     grid-template-columns: 1fr;
     grid-template-rows: minmax(0, 1fr) minmax(200px, 40%);
+  }
+
+  .layout-p1 {
+    grid-template-rows: minmax(0, 1fr) minmax(240px, 45%);
   }
 }
 

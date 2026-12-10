@@ -1,6 +1,9 @@
-import { assertWorld, type World } from "@back-life/shared";
+import { assertCohort, assertWorld, type Person, type World } from "@back-life/shared";
+import type { FollowTarget } from "./follow";
 
-export const SESSION_KEY = "back-life.session.v1";
+export const SESSION_KEY = "back-life.session.v2";
+/** Migrate once from v1 (world-only) sessions. */
+const SESSION_KEY_LEGACY = "back-life.session.v1";
 
 export interface SessionPrefs {
   readonly heatmapEnabled: boolean;
@@ -13,6 +16,10 @@ export interface SessionPrefs {
 export interface SessionSnapshot {
   readonly prefs: SessionPrefs;
   readonly world: World;
+  readonly agents: readonly Person[];
+  readonly follow: FollowTarget;
+  /** Opaque Mulberry32 state; null = cold-start from seed|sim. */
+  readonly rngState: number | null;
 }
 
 export const DEFAULT_PREFS: SessionPrefs = {
@@ -29,12 +36,15 @@ export function serializeSession(snapshot: SessionSnapshot): string {
 
 export function parseSession(raw: string): SessionSnapshot | null {
   try {
-    const data = JSON.parse(raw) as Partial<SessionSnapshot>;
+    const data = JSON.parse(raw) as Partial<SessionSnapshot> & { world?: World };
     if (!data || typeof data !== "object" || !data.world) return null;
     assertWorld(data.world as World);
     const world = normalizeWorld(data.world as World);
     const prefs = normalizePrefs(data.prefs);
-    return { prefs, world };
+    const agents = normalizeAgents(data.agents);
+    const follow = normalizeFollow(data.follow);
+    const rngState = normalizeRngState(data.rngState);
+    return { prefs, world, agents, follow, rngState };
   } catch {
     return null;
   }
@@ -44,7 +54,7 @@ export function loadSession(
   storage: Pick<Storage, "getItem"> = localStorage,
 ): SessionSnapshot | null {
   try {
-    const raw = storage.getItem(SESSION_KEY);
+    const raw = storage.getItem(SESSION_KEY) ?? storage.getItem(SESSION_KEY_LEGACY);
     if (!raw) return null;
     return parseSession(raw);
   } catch {
@@ -90,4 +100,41 @@ function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {
     pauseOnAlert: Boolean(merged.pauseOnAlert),
     speed,
   };
+}
+
+function normalizeAgents(raw: unknown): readonly Person[] {
+  if (!Array.isArray(raw)) return [];
+  try {
+    assertCohort(raw as Person[]);
+    return raw as Person[];
+  } catch {
+    return [];
+  }
+}
+
+function normalizeFollow(raw: unknown): FollowTarget {
+  if (!raw || typeof raw !== "object") return null;
+  const obj = raw as { kind?: string; id?: number };
+  if ((obj.kind === "person" || obj.kind === "burg") && typeof obj.id === "number" && obj.id > 0) {
+    return { kind: obj.kind, id: obj.id };
+  }
+  return null;
+}
+
+function normalizeRngState(raw: unknown): number | null {
+  if (typeof raw !== "number" || !Number.isFinite(raw)) return null;
+  return raw >>> 0;
+}
+
+/** Drop follow targets that no longer exist in the loaded world/cohort. */
+export function sanitizeFollow(
+  follow: FollowTarget,
+  world: World,
+  agents: readonly Person[],
+): FollowTarget {
+  if (!follow) return null;
+  if (follow.kind === "person") {
+    return agents.some((a) => a.id === follow.id) ? follow : null;
+  }
+  return world.burgs.some((b) => b.id === follow.id) ? follow : null;
 }

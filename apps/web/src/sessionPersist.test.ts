@@ -40,12 +40,28 @@ const world: World = {
 };
 
 describe("sessionPersist", () => {
-  it("roundtrips snapshot", () => {
-    const snapshot: SessionSnapshot = { prefs: DEFAULT_PREFS, world };
+  it("roundtrips snapshot with agents + follow", () => {
+    const snapshot: SessionSnapshot = {
+      prefs: DEFAULT_PREFS,
+      world,
+      agents: [],
+      follow: null,
+      rngState: 99,
+    };
     const again = parseSession(serializeSession(snapshot));
     expect(again).not.toBeNull();
     expect(again!.world.meta.year).toBe(2);
     expect(again!.prefs.heatmapEnabled).toBe(true);
+    expect(again!.agents).toEqual([]);
+    expect(again!.follow).toBeNull();
+    expect(again!.rngState).toBe(99);
+  });
+
+  it("accepts legacy world-only JSON", () => {
+    const legacy = JSON.stringify({ prefs: DEFAULT_PREFS, world });
+    const again = parseSession(legacy);
+    expect(again).not.toBeNull();
+    expect(again!.agents).toEqual([]);
   });
 
   it("rejects garbage", () => {

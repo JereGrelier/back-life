@@ -316,6 +316,13 @@ const BANKS: Record<EventKind, readonly Template[]> = {
       ].join(" "),
     }),
   ],
+  /** Agent life events are narrated in @back-life/agents; stub for type completeness. */
+  life: [
+    (c, rng) => ({
+      title: pickLine(rng, [`A life turns in ${c.burg}`, `Word of a traveller in ${c.state}`]),
+      body: `Chroniclers in ${c.capital} jot a personal note among the state ledgers.`,
+    }),
+  ],
 };
 
 const STAND_DOWN: Template = (c, rng) => ({
