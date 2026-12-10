@@ -34,10 +34,10 @@ export function TimeControls({
         <button
           key={value}
           type="button"
+          className={speed === value ? "is-active" : undefined}
           disabled={disabled}
           aria-pressed={speed === value}
           onClick={() => onSpeed(value)}
-          style={speed === value ? { outline: "2px solid #8b4518" } : undefined}
         >
           {value}×
         </button>

@@ -440,7 +440,7 @@ function CellFallbackMap({
               .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
               .join(" ")}
             fill="none"
-            stroke="#2f5f6a"
+            stroke="#5eb8c7"
             strokeWidth={2.2}
             strokeDasharray="7 5"
             strokeLinecap="round"
@@ -459,8 +459,8 @@ function CellFallbackMap({
               {prev != null && Math.hypot(stop.x - prev.x, stop.y - prev.y) >= 12 ? (
                 <path
                   d="M -5,-3.5 L 5,0 L -5,3.5 Z"
-                  fill="#2f5f6a"
-                  stroke="#f5f0e6"
+                  fill="#5eb8c7"
+                  stroke="#e8eef4"
                   strokeWidth={0.8}
                   transform={`translate(${(prev.x + stop.x) / 2}, ${(prev.y + stop.y) / 2}) rotate(${angle})`}
                 />
@@ -469,8 +469,8 @@ function CellFallbackMap({
                 cx={stop.x}
                 cy={stop.y}
                 r={i === 0 || isCurrent ? 8 : 7}
-                fill={isCurrent ? "#2f5f6a" : "#fff8f0"}
-                stroke="#2f5f6a"
+                fill={isCurrent ? "#5eb8c7" : "#1e2d3d"}
+                stroke="#5eb8c7"
                 strokeWidth={1.6}
               />
               <text
@@ -480,7 +480,7 @@ function CellFallbackMap({
                 dominantBaseline="central"
                 fontSize={9}
                 fontWeight={700}
-                fill={isCurrent ? "#f5f0e6" : "#2f5f6a"}
+                fill={isCurrent ? "#121a24" : "#5eb8c7"}
               >
                 {stop.index}
               </text>

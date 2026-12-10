@@ -35,6 +35,7 @@ import {
   sanitizeFollow,
   saveSession,
   type SessionPrefs,
+  type UiTheme,
 } from "./sessionPersist";
 import { StatsStrip } from "./StatsStrip";
 import { TimeControls, type Speed } from "./TimeControls";
@@ -61,6 +62,7 @@ export function App() {
   const [driftEnabled, setDriftEnabled] = useState(DEFAULT_PREFS.driftEnabled);
   const [glyphsEnabled, setGlyphsEnabled] = useState(DEFAULT_PREFS.glyphsEnabled);
   const [pauseOnAlert, setPauseOnAlert] = useState(DEFAULT_PREFS.pauseOnAlert);
+  const [theme, setTheme] = useState<UiTheme>(DEFAULT_PREFS.theme);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
   const [booted, setBooted] = useState(false);
   const [snapVersion, setSnapVersion] = useState(0);
@@ -99,9 +101,14 @@ export function App() {
       glyphsEnabled,
       pauseOnAlert,
       speed,
+      theme,
     }),
-    [heatmapEnabled, driftEnabled, glyphsEnabled, pauseOnAlert, speed],
+    [heatmapEnabled, driftEnabled, glyphsEnabled, pauseOnAlert, speed, theme],
   );
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+  }, [theme]);
 
   const prefsRef = useRef(prefs);
   prefsRef.current = prefs;
@@ -364,6 +371,7 @@ export function App() {
     setGlyphsEnabled(next.glyphsEnabled);
     setPauseOnAlert(next.pauseOnAlert);
     setSpeed(next.speed);
+    setTheme(next.theme);
   }, []);
 
   const bootWorld = useCallback(
@@ -689,100 +697,133 @@ export function App() {
           <h1>back-life</h1>
           <p>Import FMG · sim macro + vies · observer</p>
         </div>
-        <div className="controls">
-          <button type="button" onClick={() => void loadFixture()}>
-            Fixture
-          </button>
-          <label>
-            <span className="meta">.map</span>{" "}
-            <input
-              type="file"
-              accept=".map,text/plain"
-              onChange={(e) => void onFile(e.target.files?.[0] ?? null)}
+
+        <div className="topbar-tools">
+          <div className="chrome-group" role="group" aria-label="Transport">
+            <TimeControls
+              playing={playing}
+              speed={speed}
+              disabled={!world}
+              onPlayPause={() => setPlaying((p) => !p)}
+              onStep={advanceOnce}
+              onReset={onReset}
+              onSpeed={setSpeed}
             />
-          </label>
-          <button type="button" disabled={!world} onClick={exportWorld}>
-            Export JSON
-          </button>
-          <label>
-            <span className="meta">.json</span>{" "}
-            <input
-              type="file"
-              accept="application/json,.json"
-              onChange={(e) => void importWorldJson(e.target.files?.[0] ?? null)}
+            <ReplayBar
+              minYear={snapMin}
+              maxYear={snapMax}
+              currentYear={world?.meta.year ?? 0}
+              disabled={!world}
+              onSeek={onSeekYear}
             />
-          </label>
-          <TimeControls
-            playing={playing}
-            speed={speed}
-            disabled={!world}
-            onPlayPause={() => setPlaying((p) => !p)}
-            onStep={advanceOnce}
-            onReset={onReset}
-            onSpeed={setSpeed}
-          />
-          <ReplayBar
-            minYear={snapMin}
-            maxYear={snapMax}
-            currentYear={world?.meta.year ?? 0}
-            disabled={!world}
-            onSeek={onSeekYear}
-          />
-          <button
-            type="button"
-            className={heatmapEnabled ? "is-active" : undefined}
-            aria-pressed={heatmapEnabled}
-            disabled={!world}
-            onClick={() => setHeatmapEnabled((on) => !on)}
-          >
-            Population
-          </button>
-          <button
-            type="button"
-            className={driftEnabled ? "is-active" : undefined}
-            aria-pressed={driftEnabled}
-            disabled={!world?.mapSvg}
-            title={world && !world.mapSvg ? "Disponible avec SVG FMG" : undefined}
-            onClick={() => setDriftEnabled((on) => !on)}
-          >
-            Drift
-          </button>
-          <button
-            type="button"
-            className={glyphsEnabled ? "is-active" : undefined}
-            aria-pressed={glyphsEnabled}
-            disabled={!world?.mapSvg}
-            title={world && !world.mapSvg ? "Disponible avec SVG FMG" : undefined}
-            onClick={() => setGlyphsEnabled((on) => !on)}
-          >
-            Glyphs
-          </button>
-          <button
-            type="button"
-            className={pauseOnAlert ? "is-active" : undefined}
-            aria-pressed={pauseOnAlert}
-            disabled={!world}
-            onClick={() => setPauseOnAlert((on) => !on)}
-            title="Pause auto sur war / famine / plague / suivi"
-          >
-            Pause alertes
-          </button>
-        </div>
-        {world ? (
-          <div className="meta">
-            {world.meta.mapName} · an {world.meta.year} · FMG {world.meta.fmgVersion} ·{" "}
-            {world.states.length} états · {world.burgs.length} burgs ·{" "}
-            {agents.length} actives
-            {roster.length > agents.length
-              ? ` · +${roster.length - agents.length} monde`
-              : ""}{" "}
-            ({roster.length || HOT_TARGET} noms)
-            {follow
-              ? ` · suivi ${follow.kind === "person" ? agents.find((a) => a.id === follow.id)?.name ?? roster.find((c) => c.id === follow.id)?.name ?? follow.id : world.burgs.find((b) => b.id === follow.id)?.name ?? follow.id}`
-              : ""}
+            <button
+              type="button"
+              className={pauseOnAlert ? "is-active" : undefined}
+              aria-pressed={pauseOnAlert}
+              disabled={!world}
+              onClick={() => setPauseOnAlert((on) => !on)}
+              title="Pause auto sur war / famine / plague / suivi"
+            >
+              Pause alertes
+            </button>
           </div>
-        ) : null}
-        {stats ? <StatsStrip stats={stats} /> : null}
+
+          <div className="chrome-group" role="group" aria-label="Calques">
+            <button
+              type="button"
+              className={heatmapEnabled ? "is-active" : undefined}
+              aria-pressed={heatmapEnabled}
+              disabled={!world}
+              onClick={() => setHeatmapEnabled((on) => !on)}
+            >
+              Population
+            </button>
+            <button
+              type="button"
+              className={driftEnabled && world?.mapSvg ? "is-active" : undefined}
+              aria-pressed={driftEnabled && Boolean(world?.mapSvg)}
+              disabled={!world?.mapSvg}
+              title={world && !world.mapSvg ? "Disponible avec SVG FMG" : undefined}
+              onClick={() => setDriftEnabled((on) => !on)}
+            >
+              Drift
+            </button>
+            <button
+              type="button"
+              className={glyphsEnabled && world?.mapSvg ? "is-active" : undefined}
+              aria-pressed={glyphsEnabled && Boolean(world?.mapSvg)}
+              disabled={!world?.mapSvg}
+              title={world && !world.mapSvg ? "Disponible avec SVG FMG" : undefined}
+              onClick={() => setGlyphsEnabled((on) => !on)}
+            >
+              Glyphs
+            </button>
+          </div>
+
+          <details className="file-menu">
+            <summary>Fichier</summary>
+            <div className="file-menu-panel">
+              <button type="button" onClick={() => void loadFixture()}>
+                Fixture
+              </button>
+              <label className="file-btn">
+                Importer .map
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept=".map,text/plain"
+                  onChange={(e) => {
+                    void onFile(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <label className="file-btn">
+                Importer .json
+                <input
+                  className="sr-only"
+                  type="file"
+                  accept="application/json,.json"
+                  onChange={(e) => {
+                    void importWorldJson(e.target.files?.[0] ?? null);
+                    e.target.value = "";
+                  }}
+                />
+              </label>
+              <button type="button" disabled={!world} onClick={exportWorld}>
+                Export JSON
+              </button>
+              <button
+                type="button"
+                className={theme === "papyrus" ? "is-active" : undefined}
+                aria-pressed={theme === "papyrus"}
+                onClick={() =>
+                  setTheme((t) => (t === "dark" ? "papyrus" : "dark"))
+                }
+              >
+                {theme === "papyrus" ? "Thème · papyrus" : "Thème · dark"}
+              </button>
+            </div>
+          </details>
+        </div>
+
+        <div className="topbar-status">
+          {world ? (
+            <div className="meta">
+              {world.meta.mapName} · an {world.meta.year} · FMG {world.meta.fmgVersion} ·{" "}
+              {world.states.length} états · {world.burgs.length} burgs ·{" "}
+              {agents.length} actives
+              {roster.length > agents.length
+                ? ` · +${roster.length - agents.length} monde`
+                : ""}{" "}
+              ({roster.length || HOT_TARGET} noms)
+              {follow
+                ? ` · suivi ${follow.kind === "person" ? agents.find((a) => a.id === follow.id)?.name ?? roster.find((c) => c.id === follow.id)?.name ?? follow.id : world.burgs.find((b) => b.id === follow.id)?.name ?? follow.id}`
+                : ""}
+            </div>
+          ) : null}
+          {stats ? <StatsStrip stats={stats} /> : null}
+        </div>
       </header>
 
       {error ? <div className="error">{error}</div> : null}

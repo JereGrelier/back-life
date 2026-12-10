@@ -1,0 +1,136 @@
+{
+  "$schema": "https://design-tokens.github.io/community-group/format/",
+  "meta": {
+    "name": "back-life",
+    "version": "1.0.0",
+    "direction": "map-first-dark",
+    "description": "Observer chrome that recedes behind Azgaar FMG cartography. Dark panels, warm amber accent, no parchment cream."
+  },
+  "color": {
+    "bg": { "value": "#121a24", "type": "color", "description": "App shell behind map" },
+    "bg-elevated": { "value": "#1b2838", "type": "color", "description": "Matches FMG iframe canvas" },
+    "panel": { "value": "#1e2d3d", "type": "color", "description": "Side panels, overlays" },
+    "panel-2": { "value": "#243447", "type": "color", "description": "Inset strips (filters, reading)" },
+    "ink": { "value": "#e8eef4", "type": "color" },
+    "muted": { "value": "#9aabbc", "type": "color" },
+    "line": { "value": "#33485c", "type": "color" },
+    "accent": { "value": "#d4a35c", "type": "color", "description": "Primary actions, selection rail" },
+    "accent-ink": { "value": "#1a140c", "type": "color" },
+    "accent-soft": { "value": "rgba(212, 163, 92, 0.16)", "type": "color" },
+    "life": { "value": "#5eb8c7", "type": "color", "description": "Person / life chronicle" },
+    "life-soft": { "value": "rgba(94, 184, 199, 0.14)", "type": "color" },
+    "follow": { "value": "#7cbc6e", "type": "color", "description": "Follow active rail" },
+    "danger": { "value": "#e07060", "type": "color" },
+    "hover": { "value": "rgba(232, 238, 244, 0.06)", "type": "color" },
+    "selected": { "value": "rgba(212, 163, 92, 0.18)", "type": "color" },
+    "overlay-scrim": { "value": "rgba(10, 14, 20, 0.72)", "type": "color" },
+    "kind": {
+      "war": { "value": "#d45a48", "type": "color" },
+      "peace": { "value": "#5a9e72", "type": "color" },
+      "boom": { "value": "#c9a03a", "type": "color" },
+      "decline": { "value": "#a09070", "type": "color" },
+      "famine": { "value": "#c4843a", "type": "color" },
+      "plague": { "value": "#9a6a9a", "type": "color" },
+      "growth": { "value": "#6a9a5a", "type": "color" },
+      "border_shift": { "value": "#5a8aaa", "type": "color" },
+      "info": { "value": "#8a9aaa", "type": "color" },
+      "life": { "value": "#5eb8c7", "type": "color" }
+    },
+    "heat": {
+      "low": { "value": "hsl(55 85% 55%)", "type": "color" },
+      "mid": { "value": "hsl(28 90% 55%)", "type": "color" },
+      "high": { "value": "hsl(0 85% 55%)", "type": "color" }
+    }
+  },
+  "font": {
+    "brand": {
+      "value": "\"Fraunces\", \"Source Serif 4\", Georgia, serif",
+      "type": "fontFamily",
+      "description": "Wordmark + map-adjacent titles only"
+    },
+    "ui": {
+      "value": "\"IBM Plex Sans\", \"Source Sans 3\", ui-sans-serif, sans-serif",
+      "type": "fontFamily",
+      "description": "Controls, journal, stats — not Inter/Roboto/system default"
+    },
+    "mono": {
+      "value": "\"IBM Plex Mono\", ui-monospace, monospace",
+      "type": "fontFamily"
+    }
+  },
+  "fontSize": {
+    "xs": { "value": "0.6875rem", "type": "dimension", "description": "11px — chips, badges" },
+    "sm": { "value": "0.8125rem", "type": "dimension", "description": "13px — meta, filters" },
+    "md": { "value": "0.9375rem", "type": "dimension", "description": "15px — body / rows" },
+    "lg": { "value": "1.125rem", "type": "dimension", "description": "18px — panel titles" },
+    "xl": { "value": "1.375rem", "type": "dimension", "description": "22px — brand" },
+    "2xl": { "value": "1.75rem", "type": "dimension", "description": "28px — rare hero" }
+  },
+  "fontWeight": {
+    "regular": { "value": "400", "type": "fontWeight" },
+    "medium": { "value": "500", "type": "fontWeight" },
+    "semibold": { "value": "600", "type": "fontWeight" },
+    "bold": { "value": "700", "type": "fontWeight" }
+  },
+  "lineHeight": {
+    "tight": { "value": "1.25", "type": "number" },
+    "snug": { "value": "1.35", "type": "number" },
+    "normal": { "value": "1.45", "type": "number" }
+  },
+  "letterSpacing": {
+    "tight": { "value": "-0.01em", "type": "dimension" },
+    "normal": { "value": "0", "type": "dimension" },
+    "wide": { "value": "0.04em", "type": "dimension", "description": "Uppercase section labels" }
+  },
+  "space": {
+    "1": { "value": "0.25rem", "type": "dimension" },
+    "2": { "value": "0.5rem", "type": "dimension" },
+    "3": { "value": "0.75rem", "type": "dimension" },
+    "4": { "value": "1rem", "type": "dimension" },
+    "5": { "value": "1.25rem", "type": "dimension" },
+    "6": { "value": "1.5rem", "type": "dimension" },
+    "8": { "value": "2rem", "type": "dimension" },
+    "10": { "value": "2.5rem", "type": "dimension" }
+  },
+  "radius": {
+    "sm": { "value": "3px", "type": "dimension" },
+    "md": { "value": "6px", "type": "dimension" },
+    "lg": { "value": "10px", "type": "dimension" },
+    "pill": { "value": "999px", "type": "dimension", "description": "Life stop index only" }
+  },
+  "shadow": {
+    "overlay": {
+      "value": "0 12px 32px rgba(0, 0, 0, 0.45)",
+      "type": "shadow"
+    },
+    "inset-accent": {
+      "value": "inset 3px 0 0 var(--accent)",
+      "type": "shadow"
+    },
+    "inset-follow": {
+      "value": "inset 3px 0 0 var(--follow)",
+      "type": "shadow"
+    }
+  },
+  "motion": {
+    "fast": { "value": "120ms", "type": "duration" },
+    "normal": { "value": "180ms", "type": "duration" },
+    "easing": { "value": "cubic-bezier(0.2, 0.8, 0.2, 1)", "type": "cubicBezier" }
+  },
+  "breakpoint": {
+    "stack": { "value": "900px", "type": "dimension", "description": "Map over side stack" },
+    "compact-chrome": { "value": "1100px", "type": "dimension", "description": "Collapse I/O into Fichier menu" }
+  },
+  "zIndex": {
+    "map-chrome": { "value": 2, "type": "number" },
+    "overlay": { "value": 4, "type": "number" },
+    "life": { "value": 5, "type": "number" },
+    "topbar": { "value": 10, "type": "number" }
+  },
+  "layout": {
+    "topbar-height": { "value": "auto", "type": "dimension" },
+    "side-min": { "value": "300px", "type": "dimension" },
+    "map-ratio": { "value": "1.5fr / 0.95fr", "type": "other" },
+    "cohort-max": { "value": "38%", "type": "dimension" }
+  }
+}

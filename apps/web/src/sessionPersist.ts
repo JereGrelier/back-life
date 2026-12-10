@@ -17,12 +17,15 @@ const SESSION_KEY_LEGACY = "back-life.session.v1";
 /** IndexedDB object key for the persisted session blob. */
 export const SESSION_IDB_KEY = "session.v3";
 
+export type UiTheme = "dark" | "papyrus";
+
 export interface SessionPrefs {
   readonly heatmapEnabled: boolean;
   readonly driftEnabled: boolean;
   readonly glyphsEnabled: boolean;
   readonly pauseOnAlert: boolean;
   readonly speed: 1 | 5 | 20;
+  readonly theme: UiTheme;
 }
 
 export interface SessionSnapshot {
@@ -47,6 +50,7 @@ export const DEFAULT_PREFS: SessionPrefs = {
   glyphsEnabled: true,
   pauseOnAlert: true,
   speed: 5,
+  theme: "dark",
 };
 
 let defaultKv: KvStore | null = null;
@@ -217,12 +221,17 @@ function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {
     merged.speed === 1 || merged.speed === 5 || merged.speed === 20
       ? merged.speed
       : DEFAULT_PREFS.speed;
+  const theme: UiTheme =
+    merged.theme === "papyrus" || merged.theme === "dark"
+      ? merged.theme
+      : DEFAULT_PREFS.theme;
   return {
     heatmapEnabled: Boolean(merged.heatmapEnabled),
     driftEnabled: Boolean(merged.driftEnabled),
     glyphsEnabled: Boolean(merged.glyphsEnabled),
     pauseOnAlert: Boolean(merged.pauseOnAlert),
     speed,
+    theme,
   };
 }
 

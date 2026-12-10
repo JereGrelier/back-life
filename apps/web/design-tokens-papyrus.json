@@ -1,0 +1,54 @@
+{
+  "meta": {
+    "name": "back-life-papyrus",
+    "version": "0.1.0-proposal",
+    "direction": "papyrus-chronicle",
+    "status": "proposal",
+    "description": "Observer chrome as aged papyrus scroll. Not cream-AI default: ochre fibre, carbon ink, vermillion seal."
+  },
+  "color": {
+    "bg": { "value": "#c9b896", "description": "Outer desk / aged fibre" },
+    "bg-elevated": { "value": "#1b2838", "description": "Map frame stays FMG-dark" },
+    "panel": { "value": "#e4d4b0", "description": "Scroll face" },
+    "panel-2": { "value": "#d9c49a", "description": "Inset strip / filters" },
+    "ink": { "value": "#2a2118", "description": "Carbon / oak gall" },
+    "muted": { "value": "#5c4e3c", "description": "Faded ink" },
+    "line": { "value": "#a8926a", "description": "Fibre edge" },
+    "accent": { "value": "#9c2f1a", "description": "Vermillion seal / wax" },
+    "accent-ink": { "value": "#f7ecd4", "description": "Ink on seal" },
+    "accent-soft": { "value": "rgba(156, 47, 26, 0.12)" },
+    "life": { "value": "#2f5f5a", "description": "Verdigris — life chronicle" },
+    "life-soft": { "value": "rgba(47, 95, 90, 0.12)" },
+    "follow": { "value": "#4a6b3a", "description": "Moss / follow rail" },
+    "danger": { "value": "#8a1f11" },
+    "hover": { "value": "rgba(42, 33, 24, 0.06)" },
+    "selected": { "value": "rgba(156, 47, 26, 0.14)" },
+    "kind": {
+      "war": { "value": "#8a2f1f" },
+      "peace": { "value": "#3d6b4f" },
+      "boom": { "value": "#9a6b1f" },
+      "decline": { "value": "#6a5a3a" },
+      "famine": { "value": "#7a4a1a" },
+      "plague": { "value": "#5a3a5a" },
+      "growth": { "value": "#4a6a3a" },
+      "border_shift": { "value": "#3a5a6a" },
+      "info": { "value": "#5a5248" },
+      "life": { "value": "#2f5f5a" }
+    }
+  },
+  "font": {
+    "brand": { "value": "\"Fraunces\", \"Source Serif 4\", Georgia, serif" },
+    "ui": { "value": "\"Source Serif 4\", \"Literata\", Georgia, serif", "description": "Full serif UI — chronicle, not tool sans" },
+    "mono": { "value": "\"IBM Plex Mono\", ui-monospace, monospace" }
+  },
+  "texture": {
+    "panel": {
+      "value": "radial-gradient(ellipse at 20% 10%, rgba(255,248,230,0.45), transparent 50%), radial-gradient(ellipse at 80% 90%, rgba(120,90,50,0.12), transparent 45%)",
+      "description": "Soft fibre mottling — CSS only, no image asset"
+    }
+  },
+  "contrast": {
+    "vs-map-first-dark": "Papyrus owns the chrome; map stays dark island in the scroll.",
+    "vs-old-cream": "Ochre #e4d4b0 not #f3efe6; seal #9c2f1a not saddle-brown #8b4518; serif UI intentional."
+  }
+}

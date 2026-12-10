@@ -66,9 +66,36 @@ describe("sessionPersist", () => {
     expect(again).not.toBeNull();
     expect(again!.world.meta.year).toBe(2);
     expect(again!.prefs.heatmapEnabled).toBe(true);
+    expect(again!.prefs.theme).toBe("dark");
     expect(again!.agents).toEqual([]);
     expect(again!.follow).toBeNull();
     expect(again!.rngState).toBe(99);
+  });
+
+  it("normalizes papyrus theme and defaults missing theme", () => {
+    const withPapyrus = parseSession(
+      serializeSession({
+        prefs: { ...DEFAULT_PREFS, theme: "papyrus" },
+        world,
+        agents: [],
+        roster: [],
+        follow: null,
+        rngState: null,
+      }),
+    );
+    expect(withPapyrus!.prefs.theme).toBe("papyrus");
+
+    const legacyPrefs = JSON.stringify({
+      prefs: {
+        heatmapEnabled: true,
+        driftEnabled: true,
+        glyphsEnabled: true,
+        pauseOnAlert: true,
+        speed: 5,
+      },
+      world,
+    });
+    expect(parseSession(legacyPrefs)!.prefs.theme).toBe("dark");
   });
 
   it("accepts legacy world-only JSON", () => {

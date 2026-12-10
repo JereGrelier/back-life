@@ -91,7 +91,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     }
     #backlife-itinerary .life-path {
       fill: none;
-      stroke: #2f5f6a;
+      stroke: #5eb8c7;
       stroke-width: 2.4;
       stroke-linecap: round;
       stroke-linejoin: round;
@@ -99,16 +99,16 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       opacity: 0.92;
     }
     #backlife-itinerary .life-stop {
-      fill: #fff8f0;
-      stroke: #2f5f6a;
+      fill: #1e2d3d;
+      stroke: #5eb8c7;
       stroke-width: 1.7;
     }
     #backlife-itinerary .life-stop.start {
-      fill: #e8f2f4;
+      fill: #243447;
     }
     #backlife-itinerary .life-stop.current {
-      fill: #2f5f6a;
-      stroke: #f5f0e6;
+      fill: #5eb8c7;
+      stroke: #e8eef4;
     }
     #backlife-itinerary .life-stop-index {
       font-family: Georgia, "Times New Roman", serif;
@@ -116,11 +116,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       font-weight: 700;
       text-anchor: middle;
       dominant-baseline: central;
-      fill: #2f5f6a;
+      fill: #5eb8c7;
       pointer-events: none;
     }
     #backlife-itinerary .life-stop-index.current {
-      fill: #f5f0e6;
+      fill: #121a24;
     }
     #backlife-itinerary .life-stop-label {
       font-family: Georgia, "Times New Roman", serif;
@@ -133,8 +133,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       pointer-events: none;
     }
     #backlife-itinerary .life-arrow {
-      fill: #2f5f6a;
-      stroke: #f5f0e6;
+      fill: #5eb8c7;
+      stroke: #e8eef4;
       stroke-width: 0.8;
       opacity: 0.95;
     }
