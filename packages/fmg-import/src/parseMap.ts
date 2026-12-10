@@ -49,6 +49,19 @@ interface FmgBurgRaw {
   population?: number;
   capital?: number | boolean;
   removed?: boolean;
+  port?: number | boolean;
+  walls?: number | boolean;
+  citadel?: number | boolean;
+  plaza?: number | boolean;
+  temple?: number | boolean;
+  shanty?: number | boolean;
+}
+
+/** FMG often encodes flags as 0/1; port may be a feature/cell id. */
+function fmgFlag(value: number | boolean | undefined): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value > 0;
+  return false;
 }
 
 interface FmgCultureRaw {
@@ -140,6 +153,12 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
         population,
         capital: Boolean(b.capital),
         wealth: Math.round(population * 10),
+        port: fmgFlag(b.port),
+        walls: fmgFlag(b.walls),
+        citadel: fmgFlag(b.citadel),
+        plaza: fmgFlag(b.plaza),
+        temple: fmgFlag(b.temple),
+        shanty: fmgFlag(b.shanty),
       };
     });
 

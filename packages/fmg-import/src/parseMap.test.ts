@@ -30,6 +30,22 @@ describe("parseMap", () => {
       "Millford",
     ]);
     expect(world.burgs[0]?.capital).toBe(true);
+    expect(world.burgs[0]).toMatchObject({
+      port: true,
+      walls: true,
+      citadel: true,
+      plaza: true,
+      temple: true,
+      shanty: false,
+    });
+    expect(world.burgs[2]).toMatchObject({
+      port: false,
+      walls: false,
+      citadel: false,
+      plaza: false,
+      temple: false,
+      shanty: false,
+    });
     expect(world.cells.some((c) => c.pop > 0)).toBe(true);
     expect(world.states.every((s) => s.wealth >= 0)).toBe(true);
     expect(world.cells.every((c) => Number.isFinite(c.x) && Number.isFinite(c.y))).toBe(

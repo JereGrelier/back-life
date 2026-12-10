@@ -521,7 +521,7 @@ button.primary {
   z-index: 4;
   top: 0.75rem;
   right: 0.75rem;
-  width: min(300px, calc(100% - 1.5rem));
+  width: min(360px, calc(100% - 1.5rem));
   max-height: calc(100% - 1.5rem);
   overflow: auto;
   background: var(--panel);
@@ -767,6 +767,46 @@ button.primary {
 .burg-inspect-stats dd {
   margin: 0.15rem 0 0;
   font-size: 0.95rem;
+}
+
+.burg-settlement {
+  padding: 0.55rem 0.85rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.burg-settlement h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.burg-settlement-preview {
+  margin-top: 0.35rem;
+  min-height: 280px;
+  max-height: min(42vh, 420px);
+  overflow: auto;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 4px);
+  /* Paper plate: parchment SVG needs light ground against dark chrome */
+  background: #f3ead7;
+  padding: 0.35rem;
+}
+
+.burg-settlement-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 260px;
+  background: #f3ead7;
+}
+
+.burg-settlement-error {
+  margin: 0.25rem 0 0;
+  color: var(--danger, #c45c26);
+  font-size: 0.85rem;
 }
 
 .burg-inspect-events {

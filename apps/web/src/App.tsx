@@ -32,6 +32,7 @@ import { ReplayBar } from "./ReplayBar";
 import {
   DEFAULT_PREFS,
   loadSession,
+  normalizeWorld,
   sanitizeFollow,
   saveSession,
   type SessionPrefs,
@@ -582,19 +583,7 @@ export function App() {
       const importedAgents =
         "world" in parsed && Array.isArray(parsed.agents) ? parsed.agents : undefined;
       assertWorld(data);
-      const normalized: World = {
-        ...data,
-        cultures: data.cultures ?? [],
-        cells: data.cells.map((c) =>
-          typeof c.cultureId === "number" ? c : { ...c, cultureId: 0 },
-        ),
-        events: data.events.map((e) =>
-          typeof e.body === "string" ? e : { ...e, body: "" },
-        ),
-        routes: data.routes ?? [],
-        cellRoutes: data.cellRoutes ?? {},
-      };
-      bootWorld(normalized, importedAgents);
+      bootWorld(normalizeWorld(data), importedAgents);
     } catch (err) {
       setError(`Échec import JSON: ${err instanceof Error ? err.message : String(err)}`);
       setPlaying(false);

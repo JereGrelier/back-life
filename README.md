@@ -35,7 +35,9 @@ Le parser lit le layout classique (états ligne 14, burgs 15, CSV cells 16/17/21
 
 ## Licence
 
-Code back-life : usage perso.
+Code back-life : **AGPL-3.0-only** (voir `LICENSE` et `NOTICE`).
+
+SettleMaker (plans de burg) : GPL-3.0-only — voir `NOTICE`.
 
 Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’est vendored. Voir `fixtures/maps/README.md`.
 
@@ -61,13 +63,11 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 
 ## Fiche burg (MVP P1)
 
-Overlay existant (`InspectPanel`) : stats, habitabilité cellule hôte, **vies présentes** (cohorte à `burgId`) → Vue Vie.
+Overlay existant (`InspectPanel`) : stats, habitabilité cellule hôte, **plan SettleMaker** (SVG + GeoJSON en cache), **vies présentes** (cohorte à `burgId`) → Vue Vie.
 
-Hors scope volontaire (ne pas démarrer sans géométrie / besoin produit clair) :
-
-| ID | Sujet | Stance | Condition de réouverture |
-|----|--------|--------|--------------------------|
-| B1 | Plan schématique / mesh rues-lots (import Watabou / FMG city) | No POC | Besoin d’échelle intra-burg + pipeline géométrie dédié |
+| ID | Sujet | Stance | Notes |
+|----|--------|--------|-------|
+| B1 | Plan schématique / mesh (SettleMaker) | **Fait** | Worker + cache IndexedDB ; seed = `mapSeed|burgId` |
 | B2 | Écran / route dédiée « détail burg » (hors overlay carte) | No | Overlay saturé **et** contenu qui ne tient plus en fiche |
 | B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | Go mince | Follow burg utile mais journal seul insuffisant |
 | B4 | Sprites 2.5D bâtiments (= C ci-dessus) | Futur | Après A/B ; pas bloquant vies |
@@ -85,4 +85,4 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue turn-based (UI) | No produit | Pivot Sims — hors contrat observer |
 
-Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B1/B2 restent No sans nouveau signal).
+Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B2 reste No sans saturation overlay).

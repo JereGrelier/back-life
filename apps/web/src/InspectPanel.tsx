@@ -1,6 +1,7 @@
 import type { SimEvent } from "@back-life/shared";
 import { kindFilterLabel } from "./filterEvents";
 import type { InspectData } from "./inspect";
+import { BurgSettlementPreview } from "./settlement/BurgSettlementPreview";
 
 interface InspectPanelProps {
   data: InspectData;
@@ -102,6 +103,8 @@ function BurgBody({
     habitabilityDisplay,
     residents,
     coldResidentCount,
+    mapSeed,
+    populationRate,
   } = data;
   return (
     <>
@@ -167,6 +170,11 @@ function BurgBody({
           </div>
         ) : null}
       </dl>
+      <BurgSettlementPreview
+        burg={burg}
+        mapSeed={mapSeed}
+        populationRate={populationRate}
+      />
       <div className="burg-inspect-events">
         <h3>Vies présentes</h3>
         {residents.length === 0 ? (

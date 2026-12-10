@@ -5,6 +5,7 @@ import {
   DEFAULT_PREFS,
   loadSession,
   loadSessionFromLocalStorage,
+  normalizeWorld,
   parseSession,
   saveSession,
   serializeSession,
@@ -103,6 +104,32 @@ describe("sessionPersist", () => {
     const again = parseSession(legacy);
     expect(again).not.toBeNull();
     expect(again!.agents).toEqual([]);
+  });
+
+  it("normalizeWorld backfills missing burg settlement flags", () => {
+    const legacyBurg = {
+      id: 1,
+      name: "Old",
+      cellId: 0,
+      stateId: 1,
+      x: 1,
+      y: 1,
+      population: 2,
+      capital: true,
+      wealth: 1,
+    };
+    const normalized = normalizeWorld({
+      ...world,
+      burgs: [legacyBurg as World["burgs"][number]],
+    });
+    expect(normalized.burgs[0]).toMatchObject({
+      port: false,
+      walls: false,
+      citadel: false,
+      plaza: false,
+      temple: false,
+      shanty: false,
+    });
   });
 
   it("rejects garbage", () => {

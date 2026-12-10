@@ -194,8 +194,14 @@ export async function saveSession(
   }
 }
 
-/** Fill fields added after older snapshots (cultures, cultureId, event body). */
-function normalizeWorld(world: World): World {
+function asBoolFlag(value: unknown): boolean {
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value > 0;
+  return false;
+}
+
+/** Fill fields added after older snapshots (cultures, cultureId, event body, burg flags). */
+export function normalizeWorld(world: World): World {
   const cultures = world.cultures ?? [];
   const cells = world.cells.map((cell) =>
     "cultureId" in cell && typeof cell.cultureId === "number"
@@ -205,10 +211,20 @@ function normalizeWorld(world: World): World {
   const events = world.events.map((event) =>
     typeof event.body === "string" ? event : { ...event, body: "" },
   );
+  const burgs = world.burgs.map((burg) => ({
+    ...burg,
+    port: asBoolFlag((burg as { port?: unknown }).port),
+    walls: asBoolFlag((burg as { walls?: unknown }).walls),
+    citadel: asBoolFlag((burg as { citadel?: unknown }).citadel),
+    plaza: asBoolFlag((burg as { plaza?: unknown }).plaza),
+    temple: asBoolFlag((burg as { temple?: unknown }).temple),
+    shanty: asBoolFlag((burg as { shanty?: unknown }).shanty),
+  }));
   return {
     ...world,
     cultures,
     cells,
+    burgs,
     events,
     routes: world.routes ?? [],
     cellRoutes: world.cellRoutes ?? {},

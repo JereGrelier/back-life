@@ -1,0 +1,26 @@
+back-life
+Copyright (C) 2025–2026 the back-life contributors
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published
+by the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+See the LICENSE file for the full AGPL-3.0 text.
+
+---------------------------------------------------------------------------
+
+Third-party notices
+
+SettleMaker (https://github.com/barrulus/settlemaker)
+  License: GPL-3.0-only
+  Used by apps/web for procedural burg settlement plans (SVG + GeoJSON).
+  Upstream builds on Watabou's TownGeneratorOS (GPL-3.0).
+  SettleMaker default artwork collections: see the settlemaker package
+  NOTICE / symbols LICENSE (CC BY 4.0 with rendered-output exception
+  for the six default collections; Copperline remains GPL-3.0-only).
+
+Azgaar Fantasy-Map-Generator map format / fixtures
+  Interop with FMG .map files; no FMG source is vendored.
+  Fixture maps under fixtures/maps/ remain third-party data — see
+  fixtures/maps/README.md. They are not licensed as AGPL by this NOTICE.
