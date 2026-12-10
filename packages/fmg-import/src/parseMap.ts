@@ -1,5 +1,6 @@
 import type { Burg, Cell, Culture, Seed, State, World } from "@back-life/shared";
 import { normalizeFmgSvgForHtml } from "./normalizeSvg.js";
+import { parseRoutesFromLines } from "./parseRoutes.js";
 
 const MIN_LINES = 26;
 
@@ -184,6 +185,8 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     };
   });
 
+  const { routes, cellRoutes } = parseRoutesFromLines(lines);
+
   return {
     meta: {
       fmgVersion,
@@ -201,6 +204,8 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     cultures,
     events: [],
     mapSvg,
+    routes,
+    cellRoutes,
   };
 }
 

@@ -53,6 +53,8 @@ const world: World = {
   events: [],
   cultures: [],
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
 };
 
 describe("resolveEventFocus", () => {

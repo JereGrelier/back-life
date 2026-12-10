@@ -37,6 +37,8 @@ const world: World = {
   cultures: [],
   events: [],
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
 };
 
 describe("sessionPersist", () => {

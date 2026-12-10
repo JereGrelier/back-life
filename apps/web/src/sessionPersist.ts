@@ -84,7 +84,14 @@ function normalizeWorld(world: World): World {
   const events = world.events.map((event) =>
     typeof event.body === "string" ? event : { ...event, body: "" },
   );
-  return { ...world, cultures, cells, events };
+  return {
+    ...world,
+    cultures,
+    cells,
+    events,
+    routes: world.routes ?? [],
+    cellRoutes: world.cellRoutes ?? {},
+  };
 }
 
 function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {

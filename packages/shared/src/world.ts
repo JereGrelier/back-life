@@ -40,6 +40,23 @@ export interface Person {
   readonly ties: readonly Relation[];
 }
 
+/** One control point on an FMG route (`[x, y, cellId]`). */
+export interface RoutePoint {
+  readonly x: number;
+  readonly y: number;
+  readonly cellId: number;
+}
+
+export interface Route {
+  readonly id: number;
+  readonly group: string;
+  readonly points: readonly RoutePoint[];
+  readonly name: string;
+}
+
+/** `cellRoutes[cellId][neighborCellId] = routeId` (FMG pack.cells.routes). */
+export type CellRoutes = Readonly<Record<string, Readonly<Record<string, number>>>>;
+
 export interface WorldMeta {
   readonly fmgVersion: string;
   readonly mapName: string;
@@ -110,6 +127,10 @@ export interface World {
   readonly events: readonly SimEvent[];
   /** Serialized SVG from FMG `.map` line 5 (display only; null if absent). */
   readonly mapSvg: string | null;
+  /** FMG road/trail/searoute polylines (empty if absent). */
+  readonly routes: readonly Route[];
+  /** Adjacency via routes; empty object if absent. */
+  readonly cellRoutes: CellRoutes;
 }
 
 export function assertWorld(world: World): void {

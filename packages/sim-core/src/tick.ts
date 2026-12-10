@@ -74,6 +74,8 @@ export function tick(world: World, rng: Rng): World {
     cultures: world.cultures,
     events,
     mapSvg: world.mapSvg,
+    routes: world.routes,
+    cellRoutes: world.cellRoutes,
   };
   assertWorld(next);
   return next;

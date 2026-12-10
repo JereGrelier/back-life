@@ -50,6 +50,7 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 - UI : cohorte 8–12 vies, Follow person/burg, filtre journal « Vies »
 - Replay scrubber : revenir à une année checkpointée
 - Preuve : suivre 5–8 vies sur 1–2 ans simulés (migrations / relations visibles)
+- Vue Vie (observe-only) : chronique + itinéraire carte (routes FMG si présentes, sinon vol d’oiseau)
 
 ## Suite visuelle (burgs)
 

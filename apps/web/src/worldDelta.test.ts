@@ -103,6 +103,8 @@ const world: World = {
   events: [],
   cultures: [],
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
 };
 
 describe("overlay radius helpers", () => {

@@ -16,6 +16,8 @@ import type { FollowTarget } from "./follow";
 import { InspectPanel } from "./InspectPanel";
 import { resolveEventFocus, type MapFocus } from "./eventFocus";
 import { buildInspect, type InspectSelection } from "./inspect";
+import { buildLifeChronicle } from "./lifeChronicle";
+import { LifePanel } from "./LifePanel";
 import { MapView } from "./MapView";
 import { ReplayBar } from "./ReplayBar";
 import {
@@ -443,6 +445,8 @@ export function App() {
         events: data.events.map((e) =>
           typeof e.body === "string" ? e : { ...e, body: "" },
         ),
+        routes: data.routes ?? [],
+        cellRoutes: data.cellRoutes ?? {},
       };
       bootWorld(normalized, importedAgents);
     } catch (err) {
@@ -470,6 +474,30 @@ export function App() {
     () => (world && inspectSelection ? buildInspect(world, inspectSelection, agents) : null),
     [world, inspectSelection, agents],
   );
+
+  const lifePersonId =
+    follow?.kind === "person"
+      ? follow.id
+      : inspectSelection?.kind === "person"
+        ? inspectSelection.id
+        : null;
+
+  const life = useMemo(() => {
+    if (!world || lifePersonId == null) return null;
+    const person = agents.find((a) => a.id === lifePersonId);
+    return person ? buildLifeChronicle(world, person) : null;
+  }, [world, agents, lifePersonId]);
+
+  const itinerary = useMemo(() => {
+    if (!life || !world) return null;
+    const stops = life.stops
+      .map((stop) => {
+        const burg = world.burgs.find((b) => b.id === stop.burgId);
+        return burg ? { x: burg.x, y: burg.y } : null;
+      })
+      .filter((s): s is { x: number; y: number } => s != null);
+    return { points: life.path, stops };
+  }, [life, world]);
 
   const filteredEvents = useMemo(
     () =>
@@ -611,13 +639,29 @@ export function App() {
               <MapView
                 world={world}
                 focus={focus}
+                itinerary={itinerary}
                 heatmapEnabled={heatmapEnabled}
                 driftEnabled={driftEnabled}
                 glyphsEnabled={glyphsEnabled}
                 onBurgSelect={selectBurg}
                 onEventSelect={selectEventById}
               />
-              {inspectData ? (
+              {life && lifePersonId != null ? (
+                <div className="life-overlay">
+                  <LifePanel
+                    life={life}
+                    following={follow?.kind === "person" && follow.id === lifePersonId}
+                    onSelectEvent={onSelectEvent}
+                    onSelectBurg={selectBurg}
+                    onToggleFollow={() => toggleFollowPerson(lifePersonId)}
+                    onClose={() => {
+                      if (inspectSelection?.kind === "person") clearInspect();
+                      else setFollow(null);
+                    }}
+                  />
+                </div>
+              ) : null}
+              {inspectData && inspectSelection?.kind !== "person" ? (
                 <InspectPanel
                   data={inspectData}
                   onClose={clearInspect}
@@ -627,11 +671,9 @@ export function App() {
                   onSelectPerson={selectPerson}
                   following={Boolean(followingInspect)}
                   onFollow={
-                    inspectSelection?.kind === "person"
-                      ? () => toggleFollowPerson(inspectSelection.id)
-                      : inspectSelection?.kind === "burg"
-                        ? () => toggleFollowBurg(inspectSelection.id)
-                        : undefined
+                    inspectSelection?.kind === "burg"
+                      ? () => toggleFollowBurg(inspectSelection.id)
+                      : undefined
                   }
                 />
               ) : null}

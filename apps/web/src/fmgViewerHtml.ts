@@ -85,8 +85,27 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #backlife-focus,
     #backlife-flash,
     #backlife-heat,
-    #backlife-labels {
+    #backlife-labels,
+    #backlife-itinerary {
       pointer-events: none;
+    }
+    #backlife-itinerary .life-path {
+      fill: none;
+      stroke: #2f5f6a;
+      stroke-width: 2.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      stroke-dasharray: 7 5;
+      opacity: 0.92;
+    }
+    #backlife-itinerary .life-stop {
+      fill: #fff8f0;
+      stroke: #2f5f6a;
+      stroke-width: 1.6;
+    }
+    #backlife-itinerary .life-stop.current {
+      fill: #2f5f6a;
+      stroke: #f5f0e6;
     }
     #backlife-flash .flash-hit {
       pointer-events: auto;
@@ -169,6 +188,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let pointerMoved = false;
     let focusGroup = null;
     let overlayRoot = null;
+    let itineraryLayer = null;
     let heatLayer = null;
     let ownershipLayer = null;
     let burgsLayer = null;
@@ -431,8 +451,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       burgsLayer.setAttribute("data-layer", "burgs");
       flashLayer = document.createElementNS(NS, "g");
       flashLayer.setAttribute("id", "backlife-flash");
+      itineraryLayer = document.createElementNS(NS, "g");
+      itineraryLayer.setAttribute("id", "backlife-itinerary");
       overlayRoot.appendChild(heatLayer);
       overlayRoot.appendChild(ownershipLayer);
+      overlayRoot.appendChild(itineraryLayer);
       overlayRoot.appendChild(burgsLayer);
       overlayRoot.appendChild(flashLayer);
       svg.appendChild(overlayRoot);
@@ -513,6 +536,58 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     function clearFocus() {
       if (!focusGroup) return;
       focusGroup.style.display = "none";
+    }
+
+    function applyItinerary(payload) {
+      ensureOverlay();
+      if (!itineraryLayer) return;
+      itineraryLayer.innerHTML = "";
+      const points = (payload && payload.points) || [];
+      const stops = (payload && payload.stops) || [];
+      if (!points.length && !stops.length) return;
+
+      if (points.length >= 2) {
+        const d = points
+          .map(function (p, i) {
+            const cmd = i === 0 ? "M" : "L";
+            return cmd + " " + Number(p.x) + " " + Number(p.y);
+          })
+          .join(" ");
+        const path = document.createElementNS(NS, "path");
+        path.setAttribute("class", "life-path");
+        path.setAttribute("d", d);
+        itineraryLayer.appendChild(path);
+      }
+
+      for (let i = 0; i < stops.length; i++) {
+        const s = stops[i];
+        if (!Number.isFinite(s.x) || !Number.isFinite(s.y)) continue;
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("class", i === stops.length - 1 ? "life-stop current" : "life-stop");
+        c.setAttribute("cx", String(s.x));
+        c.setAttribute("cy", String(s.y));
+        c.setAttribute("r", i === 0 || i === stops.length - 1 ? "5.5" : "4");
+        itineraryLayer.appendChild(c);
+      }
+
+      if (points.length >= 1) {
+        let minX = points[0].x, maxX = points[0].x, minY = points[0].y, maxY = points[0].y;
+        for (let i = 1; i < points.length; i++) {
+          minX = Math.min(minX, points[i].x);
+          maxX = Math.max(maxX, points[i].x);
+          minY = Math.min(minY, points[i].y);
+          maxY = Math.max(maxY, points[i].y);
+        }
+        const pad = Math.max(40, (maxX - minX) * 0.15, (maxY - minY) * 0.15);
+        const midX = (minX + maxX) / 2;
+        const midY = (minY + maxY) / 2;
+        const span = Math.max(maxX - minX + pad * 2, maxY - minY + pad * 2, 80);
+        const { w: vw, h: vh } = viewSize();
+        zoom = Math.min(5, Math.max(1.2, Math.min(vw, vh) / span));
+        cx = midX;
+        cy = midY;
+        applyNow();
+      }
     }
 
     function upsertOwnership(dot, cellRadius) {
@@ -781,6 +856,14 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
       if (data.type === "back-life-world-delta") {
         applyDelta(data);
+        return;
+      }
+      if (data.type === "back-life-itinerary") {
+        applyItinerary(data);
+        return;
+      }
+      if (data.type === "back-life-itinerary-clear") {
+        applyItinerary({ points: [], stops: [] });
       }
     });
 

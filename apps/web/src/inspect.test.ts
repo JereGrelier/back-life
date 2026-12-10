@@ -100,6 +100,8 @@ const world: World = {
   ] satisfies SimEvent[],
   cultures: [],
   mapSvg: null,
+    routes: [],
+    cellRoutes: {},
 };
 
 describe("formatPopulation", () => {

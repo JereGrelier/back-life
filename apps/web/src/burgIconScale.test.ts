@@ -78,6 +78,8 @@ describe("buildBurgIconScales", () => {
       events: [],
       cultures: [],
       mapSvg: null,
+    routes: [],
+    cellRoutes: {},
     };
 
     const scales = buildBurgIconScales(world);
