@@ -1,8 +1,17 @@
-import { spawnCohort, tickAgents } from "@back-life/agents";
+import {
+  demoteToCold,
+  HOT_TARGET,
+  prepareHotYear,
+  ROSTER_SIZE,
+  spawnRoster,
+  syncRosterFromHot,
+  tickAgents,
+} from "@back-life/agents";
 import { parseMap } from "@back-life/fmg-import";
 import {
   assertWorld,
   createRng,
+  type ColdNpc,
   type Person,
   type SimEvent,
   type World,
@@ -33,13 +42,14 @@ import { buildWorldStats } from "./worldStats";
 import { createSnapshotRing } from "./yearSnapshots";
 
 const ALERT_KINDS = new Set(["war", "famine", "plague"]);
-const COHORT_SIZE = 12;
 
 export function App() {
   const [world, setWorld] = useState<World | null>(null);
   const [agents, setAgents] = useState<readonly Person[]>([]);
+  const [roster, setRoster] = useState<readonly ColdNpc[]>([]);
   const [baseline, setBaseline] = useState<World | null>(null);
   const [baselineAgents, setBaselineAgents] = useState<readonly Person[]>([]);
+  const [baselineRoster, setBaselineRoster] = useState<readonly ColdNpc[]>([]);
   const [playing, setPlaying] = useState(false);
   const [speed, setSpeed] = useState<Speed>(DEFAULT_PREFS.speed);
   const [error, setError] = useState<string | null>(null);
@@ -58,6 +68,7 @@ export function App() {
   const rngRef = useRef(createRng("back-life"));
   const worldRef = useRef<World | null>(null);
   const agentsRef = useRef<readonly Person[]>([]);
+  const rosterRef = useRef<readonly ColdNpc[]>([]);
   const followRef = useRef<FollowTarget>(null);
   const pauseOnAlertRef = useRef(pauseOnAlert);
   const saveTimerRef = useRef<number | null>(null);
@@ -74,6 +85,11 @@ export function App() {
   const commitAgents = useCallback((next: readonly Person[]) => {
     agentsRef.current = next;
     setAgents(next);
+  }, []);
+
+  const commitRoster = useCallback((next: readonly ColdNpc[]) => {
+    rosterRef.current = next;
+    setRoster(next);
   }, []);
 
   const prefs: SessionPrefs = useMemo(
@@ -100,6 +116,7 @@ export function App() {
     void saveSession({
       world: current,
       agents: agentsRef.current,
+      roster: rosterRef.current,
       follow: followRef.current,
       prefs: prefsRef.current,
       rngState: rngRef.current.getState(),
@@ -116,6 +133,7 @@ export function App() {
       void saveSession({
         world: current,
         agents: agentsRef.current,
+        roster: rosterRef.current,
         follow: followRef.current,
         prefs: prefsRef.current,
         rngState: rngRef.current.getState(),
@@ -124,22 +142,64 @@ export function App() {
     }, 400);
   }, []);
 
-  const pushCheckpoint = useCallback((nextWorld: World, nextAgents: readonly Person[]) => {
-    ringRef.current.push(nextWorld, nextAgents, rngRef.current.getState());
-    setSnapVersion((v) => v + 1);
-  }, []);
+  const pushCheckpoint = useCallback(
+    (
+      nextWorld: World,
+      nextAgents: readonly Person[],
+      nextRoster: readonly ColdNpc[] = rosterRef.current,
+    ) => {
+      ringRef.current.push(
+        nextWorld,
+        nextAgents,
+        rngRef.current.getState(),
+        nextRoster,
+      );
+      setSnapVersion((v) => v + 1);
+    },
+    [],
+  );
 
-  const seedAgentsForWorld = useCallback(
+  const seedPopulation = useCallback(
     (
       nextWorld: World,
       spawnRng: ReturnType<typeof createRng>,
-      existing?: readonly Person[],
-    ): readonly Person[] => {
-      if (existing && existing.length > 0) return existing;
+      existingAgents?: readonly Person[],
+      existingRoster?: readonly ColdNpc[],
+    ): { agents: readonly Person[]; roster: readonly ColdNpc[] } => {
+      if (existingAgents && existingAgents.length > 0) {
+        let roster =
+          existingRoster && existingRoster.length > 0
+            ? existingRoster
+            : syncRosterFromHot([], existingAgents, nextWorld.meta.year);
+        // One-time O4 upgrade: expand a tiny legacy roster toward ROSTER_SIZE.
+        if (roster.length < ROSTER_SIZE) {
+          const filler = spawnRoster(nextWorld, spawnRng, { count: ROSTER_SIZE });
+          const byId = new Map(filler.map((c) => [c.id, c]));
+          for (const row of roster) byId.set(row.id, row);
+          for (const person of existingAgents) {
+            byId.set(person.id, demoteToCold(person, nextWorld.meta.year));
+          }
+          roster = [...byId.values()]
+            .sort((a, b) => a.id - b.id)
+            .slice(0, ROSTER_SIZE);
+        } else {
+          roster = syncRosterFromHot(roster, existingAgents, nextWorld.meta.year);
+        }
+        return { agents: existingAgents, roster };
+      }
       const hasLife = nextWorld.events.some((e) => e.kind === "life");
-      // Avoid respawning a new cohort over an old life journal.
-      if (hasLife) return [];
-      return spawnCohort(nextWorld, spawnRng, { count: COHORT_SIZE });
+      // Avoid respawning over an old life journal.
+      if (hasLife) return { agents: [], roster: existingRoster ?? [] };
+
+      const roster = spawnRoster(nextWorld, spawnRng, { count: ROSTER_SIZE });
+      const prepared = prepareHotYear({
+        roster,
+        world: nextWorld,
+        previousHot: [],
+        followPersonId: null,
+        rng: createRng(`${nextWorld.meta.seed}|hot`),
+      });
+      return { agents: prepared.hot, roster };
     },
     [],
   );
@@ -161,17 +221,40 @@ export function App() {
     if (!current) return;
     const prevLen = current.events.length;
     let next = tick(current, rngRef.current);
-    const agentResult = tickAgents(next, agentsRef.current, rngRef.current);
+    const priorFollow = followRef.current;
+    const followPersonId =
+      priorFollow?.kind === "person" ? priorFollow.id : null;
+    const prepared = prepareHotYear({
+      roster: rosterRef.current,
+      world: next,
+      previousHot: agentsRef.current,
+      followPersonId,
+      rng: rngRef.current,
+    });
+    const agentResult = tickAgents(next, prepared.hot, rngRef.current, {
+      roster: rosterRef.current,
+    });
     next = agentResult.world;
+    const nextRoster = syncRosterFromHot(
+      rosterRef.current,
+      agentResult.agents,
+      next.meta.year,
+    );
     commitWorld(next);
     commitAgents(agentResult.agents);
-    pushCheckpoint(next, agentResult.agents);
-    const priorFollow = followRef.current;
-    const followed = sanitizeFollow(priorFollow, next, agentResult.agents);
+    commitRoster(nextRoster);
+    pushCheckpoint(next, agentResult.agents, nextRoster);
+    const followed = sanitizeFollow(
+      priorFollow,
+      next,
+      agentResult.agents,
+      nextRoster,
+    );
     followRef.current = followed;
     setFollow(followed);
     setInspectSelection((prev) => {
       if (!prev || prev.kind !== "person") return prev;
+      // Inspect body only resolves hot agents.
       return agentResult.agents.some((a) => a.id === prev.id) ? prev : null;
     });
 
@@ -201,7 +284,7 @@ export function App() {
         setFocus(resolveEventFocus(pauseOn, next, focusTokenRef.current));
       }
     }
-  }, [commitAgents, commitWorld, pushCheckpoint]);
+  }, [commitAgents, commitRoster, commitWorld, pushCheckpoint]);
 
   const clearInspect = useCallback(() => {
     setInspectSelection(null);
@@ -289,28 +372,43 @@ export function App() {
       existingAgents?: readonly Person[],
       existingFollow?: FollowTarget,
       existingRngState?: number | null,
+      existingRoster?: readonly ColdNpc[],
     ) => {
       const spawnRng = createRng(parsed.meta.seed);
-      const cohort = seedAgentsForWorld(parsed, spawnRng, existingAgents);
+      const seeded = seedPopulation(
+        parsed,
+        spawnRng,
+        existingAgents,
+        existingRoster,
+      );
       // Sim ticks use a dedicated stream (spawn never pollutes it).
       rngRef.current = createRng(`${parsed.meta.seed}|sim`);
       if (existingRngState != null) {
         rngRef.current.setState(existingRngState);
       }
       commitWorld(parsed);
-      commitAgents(cohort);
+      commitAgents(seeded.agents);
+      commitRoster(seeded.roster);
       setBaseline(parsed);
-      setBaselineAgents(cohort);
+      setBaselineAgents(seeded.agents);
+      setBaselineRoster(seeded.roster);
       ringRef.current.clear();
-      pushCheckpoint(parsed, cohort);
-      setFollow(sanitizeFollow(existingFollow ?? null, parsed, cohort));
+      pushCheckpoint(parsed, seeded.agents);
+      setFollow(
+        sanitizeFollow(
+          existingFollow ?? null,
+          parsed,
+          seeded.agents,
+          seeded.roster,
+        ),
+      );
       setPlaying(false);
       setFocus(null);
       setSelectedEventId(null);
       setInspectSelection(null);
       setError(null);
     },
-    [commitAgents, commitWorld, pushCheckpoint, seedAgentsForWorld],
+    [commitAgents, commitRoster, commitWorld, pushCheckpoint, seedPopulation],
   );
 
   const loadRaw = useCallback(
@@ -344,7 +442,13 @@ export function App() {
       const session = await loadSession();
       if (cancelled) return;
       if (session) {
-        bootWorld(session.world, session.agents, session.follow, session.rngState);
+        bootWorld(
+          session.world,
+          session.agents,
+          session.follow,
+          session.rngState,
+          session.roster,
+        );
         if (session.checkpoints.length > 0) {
           ringRef.current.hydrate(session.checkpoints);
           setSnapVersion((v) => v + 1);
@@ -364,7 +468,7 @@ export function App() {
   useEffect(() => {
     if (!booted || !world) return;
     scheduleSave();
-  }, [booted, world, agents, follow, prefs, scheduleSave]);
+  }, [booted, world, agents, roster, follow, prefs, scheduleSave]);
 
   useEffect(() => {
     const onPageHide = () => flushSave();
@@ -389,6 +493,7 @@ export function App() {
     rngRef.current = createRng(`${baseline.meta.seed}|sim`);
     commitWorld(baseline);
     commitAgents(baselineAgents);
+    commitRoster(baselineRoster);
     ringRef.current.clear();
     pushCheckpoint(baseline, baselineAgents);
     setPlaying(false);
@@ -396,7 +501,15 @@ export function App() {
     setSelectedEventId(null);
     setInspectSelection(null);
     setFollow(null);
-  }, [baseline, baselineAgents, commitAgents, commitWorld, pushCheckpoint]);
+  }, [
+    baseline,
+    baselineAgents,
+    baselineRoster,
+    commitAgents,
+    commitRoster,
+    commitWorld,
+    pushCheckpoint,
+  ]);
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
@@ -490,14 +603,20 @@ export function App() {
     setSnapVersion((v) => v + 1);
     commitWorld(restored.world);
     commitAgents(restored.agents);
-    setFollow((prev) => sanitizeFollow(prev, restored.world, restored.agents));
+    commitRoster(restored.roster);
+    setFollow((prev) =>
+      sanitizeFollow(prev, restored.world, restored.agents, restored.roster),
+    );
     setFocus(null);
     setSelectedEventId(null);
   };
 
   const inspectData = useMemo(
-    () => (world && inspectSelection ? buildInspect(world, inspectSelection, agents) : null),
-    [world, inspectSelection, agents],
+    () =>
+      world && inspectSelection
+        ? buildInspect(world, inspectSelection, agents, roster)
+        : null,
+    [world, inspectSelection, agents, roster],
   );
 
   const lifePersonId =
@@ -652,9 +771,14 @@ export function App() {
         {world ? (
           <div className="meta">
             {world.meta.mapName} · an {world.meta.year} · FMG {world.meta.fmgVersion} ·{" "}
-            {world.states.length} états · {world.burgs.length} burgs · {agents.length} vies
+            {world.states.length} états · {world.burgs.length} burgs ·{" "}
+            {agents.length} actives
+            {roster.length > agents.length
+              ? ` · +${roster.length - agents.length} monde`
+              : ""}{" "}
+            ({roster.length || HOT_TARGET} noms)
             {follow
-              ? ` · suivi ${follow.kind === "person" ? agents.find((a) => a.id === follow.id)?.name ?? follow.id : world.burgs.find((b) => b.id === follow.id)?.name ?? follow.id}`
+              ? ` · suivi ${follow.kind === "person" ? agents.find((a) => a.id === follow.id)?.name ?? roster.find((c) => c.id === follow.id)?.name ?? follow.id : world.burgs.find((b) => b.id === follow.id)?.name ?? follow.id}`
               : ""}
           </div>
         ) : null}
@@ -736,6 +860,7 @@ export function App() {
           <div className="side-stack">
             <CohortPanel
               agents={agents}
+              rosterCount={roster.length}
               world={world}
               follow={follow}
               selectedPersonId={

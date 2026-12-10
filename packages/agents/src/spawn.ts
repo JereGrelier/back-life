@@ -1,5 +1,7 @@
 import {
   assertCohort,
+  type Burg,
+  type Job,
   type Needs,
   type Person,
   type Rng,
@@ -53,14 +55,20 @@ export function spawnCohort(
   return agents;
 }
 
-/** Monotonic id — never reuse ids that still appear in the life journal. */
+/** Monotonic id — never reuse ids in hot agents, optional roster, or life journal. */
 export function nextPersonId(
   agents: readonly Person[],
   world?: World,
+  rosterIds?: ReadonlyArray<{ readonly id: number }>,
 ): number {
   let max = 0;
   for (const person of agents) {
     if (person.id > max) max = person.id;
+  }
+  if (rosterIds) {
+    for (const row of rosterIds) {
+      if (row.id > max) max = row.id;
+    }
   }
   if (world) {
     for (const event of world.events) {
@@ -80,29 +88,70 @@ export function birthPerson(
   parent: Person,
   agents: readonly Person[],
   rng: Rng,
+  rosterIds?: ReadonlyArray<{ readonly id: number }>,
 ): Person | null {
   const burg = world.burgs.find((b) => b.id === parent.burgId);
   if (!burg || burg.id <= 0) return null;
   const usedNames = new Set(agents.map((a) => a.name));
   return makePerson({
-    id: nextPersonId(agents, world),
+    id: nextPersonId(agents, world, rosterIds),
     world,
     burg,
     rng,
     usedNames,
     age: 0,
     cultureId: parent.cultureId,
+    job: parent.job,
   });
 }
 
-function makePerson(args: {
+/** Pick a job weighted by burg wealth / capital (O1). */
+export function pickJob(burg: Burg, rng: Rng): Job {
+  const rich = burg.wealth >= 40 || burg.population >= 8;
+  const weights: { job: Job; w: number }[] = burg.capital
+    ? [
+        { job: "soldier", w: 3 },
+        { job: "clerk", w: 2.5 },
+        { job: "trader", w: 2 },
+        { job: "smith", w: 1.5 },
+        { job: "laborer", w: 1.5 },
+        { job: "farmer", w: 0.8 },
+      ]
+    : rich
+      ? [
+          { job: "trader", w: 2.2 },
+          { job: "smith", w: 2 },
+          { job: "clerk", w: 1.5 },
+          { job: "farmer", w: 1.5 },
+          { job: "laborer", w: 1.5 },
+          { job: "soldier", w: 1 },
+        ]
+      : [
+          { job: "farmer", w: 3.5 },
+          { job: "laborer", w: 2.5 },
+          { job: "smith", w: 1.2 },
+          { job: "trader", w: 1 },
+          { job: "soldier", w: 0.8 },
+          { job: "clerk", w: 0.6 },
+        ];
+  const total = weights.reduce((sum, row) => sum + row.w, 0);
+  let roll = rng.next() * total;
+  for (const row of weights) {
+    roll -= row.w;
+    if (roll <= 0) return row.job;
+  }
+  return weights[weights.length - 1]!.job;
+}
+
+export function makePerson(args: {
   readonly id: number;
   readonly world: World;
-  readonly burg: World["burgs"][number];
+  readonly burg: Burg;
   readonly rng: Rng;
   readonly usedNames: Set<string>;
   readonly age: number;
   readonly cultureId?: number;
+  readonly job?: Job;
 }): Person {
   const cell = args.world.cells.find((c) => c.id === args.burg.cellId);
   const cultureId = args.cultureId ?? cell?.cultureId ?? 0;
@@ -110,6 +159,8 @@ function makePerson(args: {
     cultureId > 0 ? args.world.cultures.find((c) => c.id === cultureId) : undefined;
   const name = pickPersonName(args.rng, culture, args.usedNames, args.burg.name);
   args.usedNames.add(name);
+  const job = args.job ?? pickJob(args.burg, args.rng);
+  const purse = Math.max(0, Math.round(args.burg.wealth * 0.05 + args.rng.nextInt(6)));
   return {
     id: args.id,
     name,
@@ -119,13 +170,16 @@ function makePerson(args: {
     needs: jitterNeeds(BASE_NEEDS, args.rng),
     agenda: "stay",
     ties: [],
+    job,
+    purse,
+    inventory: [],
   };
 }
 
 function pickBurg(
-  burgs: World["burgs"],
+  burgs: readonly Burg[],
   rng: Rng,
-): World["burgs"][number] {
+): Burg {
   const capitals = burgs.filter((b) => b.capital);
   const pool = capitals.length > 0 && rng.chance(0.55) ? capitals : burgs;
   // Wealth-weighted soft bias

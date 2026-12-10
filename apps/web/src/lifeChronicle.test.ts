@@ -94,6 +94,9 @@ const person: Person = {
   needs: { food: 0.5, safety: 0.5, belonging: 0.5, status: 0.5 },
   agenda: "stay",
   ties: [{ otherId: 2, kind: "friend", strength: 0.4 }],
+  job: "farmer",
+  purse: 5,
+  inventory: [],
 };
 
 const friend: Person = {

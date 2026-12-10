@@ -101,6 +101,7 @@ function BurgBody({
     wealthDisplay,
     habitabilityDisplay,
     residents,
+    coldResidentCount,
   } = data;
   return (
     <>
@@ -169,7 +170,10 @@ function BurgBody({
       <div className="burg-inspect-events">
         <h3>Vies présentes</h3>
         {residents.length === 0 ? (
-          <p className="empty">Aucune vie de la cohorte ici.</p>
+          <p className="empty">
+            Aucune vie active ici
+            {coldResidentCount > 0 ? ` (+${coldResidentCount} froides)` : ""}.
+          </p>
         ) : (
           <ul className="tie-list">
             {residents.map((resident) => (
@@ -192,6 +196,9 @@ function BurgBody({
             ))}
           </ul>
         )}
+        {coldResidentCount > 0 && residents.length > 0 ? (
+          <p className="meta">+{coldResidentCount} vies froides dans ce burg</p>
+        ) : null}
       </div>
     </>
   );
@@ -283,14 +290,24 @@ function PersonBody({
   onFollow?: () => void;
   following: boolean;
 }) {
-  const { person, burg, state, agendaLabel, needsDisplay, tiesDisplay } = data;
+  const {
+    person,
+    burg,
+    state,
+    agendaLabel,
+    jobLabel,
+    purseDisplay,
+    inventoryDisplay,
+    needsDisplay,
+    tiesDisplay,
+  } = data;
   return (
     <>
       <div className="burg-inspect-header">
         <div>
           <h2>{person.name}</h2>
           <p className="burg-inspect-sub">
-            {person.age} ans · {agendaLabel}
+            {person.age} ans · {jobLabel} · {agendaLabel}
             {burg ? ` · ${burg.name}` : ""}
           </p>
         </div>
@@ -306,6 +323,10 @@ function PersonBody({
         </div>
       </div>
       <dl className="burg-inspect-stats">
+        <div>
+          <dt>Bourse</dt>
+          <dd>{purseDisplay}</dd>
+        </div>
         {needsDisplay.map((n) => (
           <div key={n.key}>
             <dt>{n.key}</dt>
@@ -334,6 +355,16 @@ function PersonBody({
           </div>
         ) : null}
       </dl>
+      {inventoryDisplay.length > 0 ? (
+        <div className="burg-inspect-events">
+          <h3>Inventaire</h3>
+          <ul className="tie-list">
+            {inventoryDisplay.map((label) => (
+              <li key={label}>{label}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
       {tiesDisplay.length > 0 ? (
         <div className="burg-inspect-events">
           <h3>Relations</h3>

@@ -1,4 +1,4 @@
-import type { Agenda, Person, Rng } from "@back-life/shared";
+import type { Agenda, InventoryItem, Person, Rng } from "@back-life/shared";
 
 export interface LifeNarration {
   readonly title: string;
@@ -11,6 +11,8 @@ export type LifeShock = "war" | "plague" | "famine";
 export interface NarrateOpts {
   readonly cultureName?: string;
   readonly shock?: LifeShock | null;
+  readonly purseDelta?: number;
+  readonly gainedItem?: InventoryItem | null;
 }
 
 export function narrateMigrate(
@@ -116,6 +118,89 @@ export function narrateTieFollowUp(
   };
 }
 
+/** Auto-resolved skirmish (observe-only — no turn UI). */
+export function narrateSkirmish(
+  a: Person,
+  b: Person,
+  burgName: string,
+  rng: Rng,
+  opts: NarrateOpts & { readonly severe?: boolean } = {},
+): LifeNarration {
+  const folk = folkLabel(opts.cultureName);
+  const severe = opts.severe === true;
+  return {
+    title: severe
+      ? `${a.name} bloodies ${b.name} in ${burgName}`
+      : `${a.name} skirmishes with ${b.name} in ${burgName}`,
+    body: pick(
+      rng,
+      severe
+        ? [
+            `Steel flashes among ${folk}; ${a.name} leaves ${b.name} hurt in the dust of ${burgName}.`,
+            `A savage clash ends with ${b.name} limping away while ${folk} look on.`,
+            `No quarter in the alley — ${a.name} wins, and ${b.name} pays in blood.`,
+          ]
+        : [
+            `Fists and insults collide among ${folk} until neighbours pull them apart.`,
+            `A short scrap in ${burgName} settles nothing; both walk away bruised.`,
+            `Blades stay sheathed, but pride takes cuts on both sides.`,
+          ],
+    ),
+  };
+}
+
+/** Auto dialogue / parley between friends (templates in the event body). */
+export function narrateDialogue(
+  a: Person,
+  b: Person,
+  burgName: string,
+  rng: Rng,
+  opts: NarrateOpts = {},
+): LifeNarration {
+  const folk = folkLabel(opts.cultureName);
+  const scripts: readonly (readonly string[])[] = [
+    [
+      `${a.name}: "The roads feel thinner this year."`,
+      `${b.name}: "Then we watch each other's backs."`,
+      `They clasp forearms and part among ${folk} in ${burgName}.`,
+    ],
+    [
+      `${a.name}: "Rumour says the granaries run low."`,
+      `${b.name}: "Share what we can; starve alone and we fall together."`,
+      `Quiet counsel ends with a nod in ${burgName}.`,
+    ],
+    [
+      `${a.name}: "I sleep easier knowing you walk these streets."`,
+      `${b.name}: "And I, knowing your door stays open."`,
+      `Among ${folk}, friendship needs few words.`,
+    ],
+  ];
+  const lines = scripts[rng.nextInt(scripts.length)]!;
+  return {
+    title: `${a.name} and ${b.name} talk in ${burgName}`,
+    body: lines.join(" "),
+  };
+}
+
+/** Verbal quarrel — softer than skirmish, still auto. */
+export function narrateQuarrel(
+  a: Person,
+  b: Person,
+  burgName: string,
+  rng: Rng,
+  opts: NarrateOpts = {},
+): LifeNarration {
+  const folk = folkLabel(opts.cultureName);
+  return {
+    title: `${a.name} quarrels with ${b.name} in ${burgName}`,
+    body: pick(rng, [
+      `Sharp words among ${folk} leave the square colder.`,
+      `A public slight in ${burgName} widens an old crack.`,
+      `Voices rise; no blood, but no apology either.`,
+    ]),
+  };
+}
+
 export function narrateWork(
   person: Person,
   burgName: string,
@@ -123,14 +208,42 @@ export function narrateWork(
   opts: NarrateOpts = {},
 ): LifeNarration {
   const folk = folkLabel(opts.cultureName);
+  const jobLabel = jobTitle(person.job);
+  const delta = opts.purseDelta ?? 0;
+  const coinLine =
+    delta > 0
+      ? ` The ${jobLabel}'s purse grows by ¤${delta}.`
+      : ` The ${jobLabel} keeps a thin purse.`;
+  const item = opts.gainedItem;
+  const itemLine = item ? ` A ${item.label.toLowerCase()} joins the kit.` : "";
   return {
-    title: `${person.name} digs in at ${burgName}`,
-    body: pick(rng, [
-      `Steady work among ${folk} fills the days and lifts standing a notch.`,
-      `Hands stay busy; rumour of diligence spreads among ${folk} in ${burgName}.`,
-      `A season of labour among ${folk} pays in coin and quiet pride.`,
-    ]),
+    title: `${person.name} works as ${jobLabel} in ${burgName}`,
+    body:
+      pick(rng, [
+        `Steady work among ${folk} fills the days and lifts standing a notch.`,
+        `Hands stay busy; rumour of diligence spreads among ${folk} in ${burgName}.`,
+        `A season of labour among ${folk} pays in coin and quiet pride.`,
+      ]) +
+      coinLine +
+      itemLine,
   };
+}
+
+function jobTitle(job: Person["job"]): string {
+  switch (job) {
+    case "farmer":
+      return "farmer";
+    case "smith":
+      return "smith";
+    case "clerk":
+      return "clerk";
+    case "soldier":
+      return "soldier";
+    case "trader":
+      return "trader";
+    default:
+      return "laborer";
+  }
 }
 
 export function narrateDeath(

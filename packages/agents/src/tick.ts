@@ -1,7 +1,10 @@
 import {
   assertCohort,
   clampNeed,
+  MAX_INVENTORY,
   type Agenda,
+  type InventoryItem,
+  type Job,
   type Person,
   type Relation,
   type Rng,
@@ -12,23 +15,31 @@ import {
   narrateAgendaShift,
   narrateBirth,
   narrateDeath,
+  narrateDialogue,
   narrateFlee,
   narrateMeet,
   narrateMigrate,
-  narrateTieFollowUp,
+  narrateQuarrel,
+  narrateSkirmish,
   narrateWork,
   type LifeShock,
 } from "./narrate.js";
-import { birthPerson, COHORT_MAX, COHORT_TARGET } from "./spawn.js";
+import { HOT_MAX, HOT_TARGET } from "./roster.js";
+import { birthPerson } from "./spawn.js";
 
-/** Soft cap on life events emitted per year across the cohort. */
-const MAX_LIFE_EVENTS_PER_YEAR = 8;
+/** Soft cap on life events emitted per year across the cohort (raised for O1+O2). */
+const MAX_LIFE_EVENTS_PER_YEAR = 12;
 const ADULT_MIN = 16;
 const ADULT_MAX = 52;
 
 export interface AgentTickResult {
   readonly agents: readonly Person[];
   readonly world: World;
+}
+
+export interface AgentTickOptions {
+  /** Cold roster ids — births must not reuse these (O4). */
+  readonly roster?: ReadonlyArray<{ readonly id: number }>;
 }
 
 /**
@@ -39,6 +50,7 @@ export function tickAgents(
   world: World,
   agents: readonly Person[],
   rng: Rng,
+  options: AgentTickOptions = {},
 ): AgentTickResult {
   assertCohort(agents);
   if (agents.length === 0) {
@@ -89,7 +101,8 @@ export function tickAgents(
       status: clampNeed(person.needs.status + (popNorm - 0.35) * 0.08),
     };
 
-    const agenda = age < ADULT_MIN ? "stay" : pickAgenda(needs, danger, rng);
+    const agenda =
+      age < ADULT_MIN ? "stay" : pickAgenda(needs, danger, rng, person.job);
     return {
       ...person,
       age,
@@ -231,14 +244,26 @@ export function tickAgents(
     }
 
     if (current.agenda === "work" && rng.chance(0.4)) {
-      const text = narrateWork(current, burgName, rng, opts);
+      const burgWealth = world.burgs.find((b) => b.id === current.burgId)?.wealth ?? 0;
+      const purseDelta = workPurseDelta(burgWealth, current.job);
+      const nextPurse = Math.min(9999, current.purse + purseDelta);
+      const inventory = maybeGainItem(current, rng);
+      const text = narrateWork(current, burgName, rng, {
+        ...opts,
+        purseDelta,
+        gainedItem: inventory !== current.inventory ? inventory[inventory.length - 1] : null,
+      });
       pushLife(text.title, text.body, {
         personId: current.id,
         burgId: current.burgId,
         flavour: "work",
+        job: current.job,
+        purseDelta,
       });
       updated.set(current.id, {
         ...current,
+        purse: nextPurse,
+        inventory,
         needs: {
           ...current.needs,
           status: clampNeed(current.needs.status + 0.1),
@@ -265,12 +290,11 @@ export function tickAgents(
 
   next = next.map((p) => updated.get(p.id) ?? p);
 
-  // Follow-up beats for existing co-located friend/rival ties (O2 slice).
+  // O2: auto combat / dialogue for co-located friend/rival ties (no turn UI).
   {
     const seenPairs = new Set<string>();
     const followUps = new Map<number, Person>();
     for (const person of next) {
-      // Snapshot tie targets once; re-resolve live persons before each mutate.
       const tieTargets = (followUps.get(person.id) ?? person).ties
         .filter((t) => t.kind !== "kin")
         .map((t) => t.otherId);
@@ -288,53 +312,105 @@ export function tickAgents(
         if (seenPairs.has(key)) continue;
         seenPairs.add(key);
 
-        const chance = tie.kind === "rival" ? 0.18 : 0.12;
+        const burg = world.burgs.find((b) => b.id === live.burgId);
+        const stateId = burg?.stateId ?? 0;
+        const danger = dangerByState.get(stateId) ?? 0;
+        const shock = shockByState.get(stateId) ?? null;
+        const warBoost = shock === "war" || shock === "plague" ? 0.14 : danger * 0.08;
+
+        let flavour: "skirmish" | "parley" | "quarrel";
+        let chance: number;
+        if (tie.kind === "rival") {
+          // Prefer skirmish; occasional quarrel when soft.
+          flavour = rng.chance(0.72) ? "skirmish" : "quarrel";
+          chance = 0.18 + warBoost;
+        } else {
+          flavour = "parley";
+          chance = 0.14;
+        }
         if (!rng.chance(chance)) continue;
 
-        const burg = world.burgs.find((b) => b.id === live.burgId);
         const burgName = burg?.name ?? "a town";
         const culture = cultureNameOf(world, live);
-        const text = narrateTieFollowUp(live, other, burgName, tie.kind, rng, {
-          cultureName: culture,
-        });
+        const narrateOpts = { cultureName: culture, shock };
+        const severe = flavour === "skirmish" && rng.chance(0.18 + warBoost * 0.5);
+        const text =
+          flavour === "skirmish"
+            ? narrateSkirmish(live, other, burgName, rng, { ...narrateOpts, severe })
+            : flavour === "parley"
+              ? narrateDialogue(live, other, burgName, rng, narrateOpts)
+              : narrateQuarrel(live, other, burgName, rng, narrateOpts);
+
         if (
           !pushLife(text.title, text.body, {
             personId: live.id,
             otherId: other.id,
             burgId: live.burgId,
-            flavour: tie.kind,
+            flavour,
+            ...(severe ? { severe: true } : {}),
           })
         ) {
           continue;
         }
 
-        const delta = tie.kind === "friend" ? 0.08 : -0.1;
+        const strengthDelta =
+          flavour === "parley" ? 0.08 : flavour === "quarrel" ? -0.06 : -0.12;
         const latestLive = followUps.get(live.id) ?? live;
         const latestTie = latestLive.ties.find((t) => t.otherId === other.id) ?? tie;
+        const liveNeeds =
+          flavour === "parley"
+            ? {
+                ...latestLive.needs,
+                belonging: clampNeed(latestLive.needs.belonging + 0.05),
+              }
+            : flavour === "skirmish"
+              ? {
+                  ...latestLive.needs,
+                  safety: clampNeed(latestLive.needs.safety - (severe ? 0.12 : 0.05)),
+                  belonging: clampNeed(latestLive.needs.belonging - 0.04),
+                  status: clampNeed(latestLive.needs.status + 0.03),
+                }
+              : {
+                  ...latestLive.needs,
+                  belonging: clampNeed(latestLive.needs.belonging - 0.03),
+                };
+
         followUps.set(latestLive.id, {
           ...latestLive,
           ties: upsertTie(latestLive.ties, {
             ...latestTie,
-            strength: clampStrength(latestTie.strength + delta),
+            strength: clampStrength(latestTie.strength + strengthDelta),
           }),
-          needs: {
-            ...latestLive.needs,
-            belonging: clampNeed(
-              latestLive.needs.belonging + (tie.kind === "friend" ? 0.04 : -0.03),
-            ),
-          },
+          needs: liveNeeds,
         });
+
         const latestOther = followUps.get(other.id) ?? other;
         const otherTie = latestOther.ties.find((t) => t.otherId === live.id);
-        if (otherTie) {
-          followUps.set(latestOther.id, {
-            ...latestOther,
-            ties: upsertTie(latestOther.ties, {
-              ...otherTie,
-              strength: clampStrength(otherTie.strength + delta),
-            }),
-          });
-        }
+        const otherNeeds =
+          flavour === "skirmish"
+            ? {
+                ...latestOther.needs,
+                safety: clampNeed(latestOther.needs.safety - (severe ? 0.18 : 0.07)),
+                belonging: clampNeed(latestOther.needs.belonging - 0.04),
+              }
+            : flavour === "parley"
+              ? {
+                  ...latestOther.needs,
+                  belonging: clampNeed(latestOther.needs.belonging + 0.04),
+                }
+              : latestOther.needs;
+        followUps.set(latestOther.id, {
+          ...latestOther,
+          ...(otherTie
+            ? {
+                ties: upsertTie(latestOther.ties, {
+                  ...otherTie,
+                  strength: clampStrength(otherTie.strength + strengthDelta),
+                }),
+              }
+            : {}),
+          needs: otherNeeds,
+        });
       }
     }
     if (followUps.size > 0) {
@@ -342,9 +418,9 @@ export function tickAgents(
     }
   }
 
-  // Soft replenishment — births toward the target cohort size.
-  if (next.length < COHORT_MAX) {
-    const underTarget = next.length < COHORT_TARGET;
+  // Soft replenishment — births toward the hot target size.
+  if (next.length < HOT_MAX) {
+    const underTarget = next.length < HOT_TARGET;
     const tryBirth = underTarget ? rng.chance(0.42) : rng.chance(0.06);
     if (tryBirth) {
       const parents = next.filter(
@@ -357,6 +433,7 @@ export function tickAgents(
           parent,
           next,
           rng,
+          options.roster,
         );
         if (child) {
           const burg = world.burgs.find((b) => b.id === parent.burgId);
@@ -421,13 +498,18 @@ function pickAgenda(
   needs: Person["needs"],
   danger: number,
   rng: Rng,
+  job: Job,
 ): Agenda {
   if (danger > 0.6 || needs.safety < 0.35) {
     return rng.chance(0.7) ? "flee" : "migrate";
   }
+  const workBias = jobWorkBias(job);
   const scores: { agenda: Agenda; score: number }[] = [
     { agenda: "stay", score: 0.35 + needs.belonging * 0.3 },
-    { agenda: "work", score: (1 - needs.status) * 0.55 + (1 - needs.food) * 0.2 },
+    {
+      agenda: "work",
+      score: (1 - needs.status) * 0.55 + (1 - needs.food) * 0.2 + workBias,
+    },
     { agenda: "court", score: (1 - needs.belonging) * 0.7 },
     { agenda: "migrate", score: (1 - needs.food) * 0.35 + (1 - needs.status) * 0.2 },
     { agenda: "flee", score: (1 - needs.safety) * 0.5 },
@@ -444,6 +526,55 @@ function pickAgenda(
     if (roll <= 0) return entry.agenda;
   }
   return "stay";
+}
+
+function jobWorkBias(job: Job): number {
+  switch (job) {
+    case "farmer":
+    case "smith":
+    case "laborer":
+      return 0.22;
+    case "clerk":
+    case "trader":
+      return 0.16;
+    case "soldier":
+      return 0.1;
+    default:
+      return 0.12;
+  }
+}
+
+/** Purse accrual from burg wealth (read-only — never mutates the burg). */
+export function workPurseDelta(burgWealth: number, job: Job): number {
+  const jobMult =
+    job === "trader" ? 1.4 : job === "clerk" || job === "smith" ? 1.15 : 1;
+  return Math.max(1, Math.round(Math.max(0, burgWealth) * 0.025 * jobMult));
+}
+
+const JOB_ITEM_LABELS: Record<Job, readonly string[]> = {
+  farmer: ["Sack of grain", "Hoe", "Seed pouch"],
+  smith: ["Iron billet", "Hammer", "Tongs"],
+  clerk: ["Ledger scrap", "Wax seal", "Quill"],
+  soldier: ["Worn blade", "Shield strap", "Drill token"],
+  trader: ["Spice pouch", "Cloth bolt", "Coin purse charm"],
+  laborer: ["Rope coil", "Wedge", "Work gloves"],
+};
+
+function maybeGainItem(person: Person, rng: Rng): readonly InventoryItem[] {
+  if (!rng.chance(0.35)) return person.inventory;
+  const labels = JOB_ITEM_LABELS[person.job];
+  const label = labels[rng.nextInt(labels.length)]!;
+  const item: InventoryItem = {
+    id: `${person.id}-${person.job}-${label.replace(/\s+/g, "-").toLowerCase()}`,
+    label,
+    kind: person.job,
+  };
+  if (person.inventory.some((row) => row.label === label)) return person.inventory;
+  if (person.inventory.length < MAX_INVENTORY) {
+    return [...person.inventory, item];
+  }
+  // Replace oldest slot when full.
+  return [...person.inventory.slice(1), item];
 }
 
 function pickDestination(

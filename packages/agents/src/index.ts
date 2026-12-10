@@ -2,19 +2,37 @@ export {
   birthPerson,
   COHORT_MAX,
   COHORT_TARGET,
+  makePerson,
   nextPersonId,
+  pickJob,
   spawnCohort,
 } from "./spawn.js";
 export type { SpawnOptions } from "./spawn.js";
-export { tickAgents } from "./tick.js";
-export type { AgentTickResult } from "./tick.js";
+export {
+  demoteToCold,
+  HOT_MAX,
+  HOT_TARGET,
+  materializeHot,
+  prepareHotYear,
+  promoteToPerson,
+  ROSTER_SIZE,
+  selectHotIds,
+  spawnRoster,
+  syncRosterFromHot,
+} from "./roster.js";
+export type { SpawnRosterOptions, SelectHotArgs } from "./roster.js";
+export { tickAgents, workPurseDelta } from "./tick.js";
+export type { AgentTickOptions, AgentTickResult } from "./tick.js";
 export {
   narrateAgendaShift,
   narrateBirth,
   narrateDeath,
+  narrateDialogue,
   narrateFlee,
   narrateMeet,
   narrateMigrate,
+  narrateQuarrel,
+  narrateSkirmish,
   narrateTieFollowUp,
   narrateWork,
 } from "./narrate.js";

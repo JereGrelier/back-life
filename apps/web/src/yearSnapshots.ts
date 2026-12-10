@@ -1,9 +1,10 @@
-import type { Person, World } from "@back-life/shared";
+import type { ColdNpc, Person, World } from "@back-life/shared";
 
 export interface YearCheckpoint {
   readonly year: number;
   readonly world: World;
   readonly agents: readonly Person[];
+  readonly roster: readonly ColdNpc[];
   readonly rngState: number;
 }
 
@@ -15,12 +16,18 @@ export function createSnapshotRing(capacity = DEFAULT_CAPACITY) {
   const max = Math.max(2, capacity);
 
   return {
-    push(world: World, agents: readonly Person[], rngState: number): void {
+    push(
+      world: World,
+      agents: readonly Person[],
+      rngState: number,
+      roster: readonly ColdNpc[] = [],
+    ): void {
       const year = world.meta.year;
       const slim: YearCheckpoint = {
         year,
         world: { ...world, mapSvg: null },
         agents,
+        roster,
         rngState: rngState >>> 0,
       };
       const without = items.filter((c) => c.year !== year);
@@ -59,12 +66,18 @@ export function createSnapshotRing(capacity = DEFAULT_CAPACITY) {
     restore(
       year: number,
       mapSvg: string | null,
-    ): { world: World; agents: readonly Person[]; rngState: number } | null {
+    ): {
+      world: World;
+      agents: readonly Person[];
+      roster: readonly ColdNpc[];
+      rngState: number;
+    } | null {
       const hit = items.find((c) => c.year === year);
       if (!hit) return null;
       return {
         world: { ...hit.world, mapSvg: hit.world.mapSvg ?? mapSvg },
         agents: hit.agents,
+        roster: hit.roster ?? [],
         rngState: hit.rngState,
       };
     },

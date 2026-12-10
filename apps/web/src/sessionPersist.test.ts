@@ -58,6 +58,7 @@ describe("sessionPersist", () => {
       prefs: DEFAULT_PREFS,
       world,
       agents: [],
+      roster: [],
       follow: null,
       rngState: 99,
     };
@@ -89,6 +90,7 @@ describe("sessionPersist", () => {
       prefs: DEFAULT_PREFS,
       world,
       agents: [],
+      roster: [],
       follow: { kind: "burg", id: 1 },
       rngState: 7,
       checkpoints: [
@@ -96,6 +98,7 @@ describe("sessionPersist", () => {
           year: 1,
           world: { ...world, meta: { ...world.meta, year: 1 }, mapSvg: null },
           agents: [],
+          roster: [],
           rngState: 3,
         },
       ],
@@ -123,6 +126,7 @@ describe("sessionPersist", () => {
       prefs: DEFAULT_PREFS,
       world,
       agents: [],
+      roster: [],
       follow: null,
       rngState: 1,
     };
@@ -154,6 +158,7 @@ describe("sessionPersist", () => {
         prefs: DEFAULT_PREFS,
         world,
         agents: [],
+        roster: [],
         follow: null,
         rngState: 5,
       }),

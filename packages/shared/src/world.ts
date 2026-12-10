@@ -16,6 +16,32 @@ export type Agenda = "stay" | "migrate" | "court" | "work" | "flee";
 
 export type RelationKind = "friend" | "rival" | "kin";
 
+export type Job =
+  | "farmer"
+  | "smith"
+  | "clerk"
+  | "soldier"
+  | "trader"
+  | "laborer";
+
+export const JOBS: readonly Job[] = [
+  "farmer",
+  "smith",
+  "clerk",
+  "soldier",
+  "trader",
+  "laborer",
+] as const;
+
+/** Soft cap on narrative inventory slots (O1). */
+export const MAX_INVENTORY = 4;
+
+export interface InventoryItem {
+  readonly id: string;
+  readonly label: string;
+  readonly kind: string;
+}
+
 export interface Needs {
   readonly food: number;
   readonly safety: number;
@@ -38,6 +64,20 @@ export interface Person {
   readonly needs: Needs;
   readonly agenda: Agenda;
   readonly ties: readonly Relation[];
+  readonly job: Job;
+  /** Personal coin — never writes burg/state wealth. */
+  readonly purse: number;
+  readonly inventory: readonly InventoryItem[];
+}
+
+/** Compact named NPC outside the hot sim set (O4). */
+export interface ColdNpc {
+  readonly id: number;
+  readonly name: string;
+  readonly burgId: number;
+  readonly cultureId: number;
+  readonly job: Job;
+  readonly birthYear: number;
 }
 
 /** One control point on an FMG route (`[x, y, cellId]`). */

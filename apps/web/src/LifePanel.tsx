@@ -1,5 +1,6 @@
 import type { SimEvent } from "@back-life/shared";
 import { kindFilterLabel } from "./filterEvents";
+import { jobLabel } from "./inspect";
 import type { LifeChronicle } from "./lifeChronicle";
 
 interface LifePanelProps {
@@ -29,7 +30,7 @@ export function LifePanel({
         <div>
           <h2 className="life-panel-title">{person.name}</h2>
           <p className="life-panel-sub">
-            {person.age} ans · {person.agenda}
+            {person.age} ans · {jobLabel(person.job)} · {person.agenda}
             {cultureName ? ` · ${cultureName}` : ""}
             {" · "}
             itinéraire {stops.length} étape
@@ -54,6 +55,10 @@ export function LifePanel({
 
       <dl className="life-needs">
         <div>
+          <dt>Bourse</dt>
+          <dd>¤{Math.round(person.purse)}</dd>
+        </div>
+        <div>
           <dt>Nourriture</dt>
           <dd>{Math.round(person.needs.food * 100)}%</dd>
         </div>
@@ -70,6 +75,17 @@ export function LifePanel({
           <dd>{Math.round(person.needs.status * 100)}%</dd>
         </div>
       </dl>
+
+      {person.inventory.length > 0 ? (
+        <div className="life-inventory">
+          <h3>Inventaire</h3>
+          <ul className="tie-list">
+            {person.inventory.map((item) => (
+              <li key={item.id}>{item.label}</li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
 
       {ties.length > 0 ? (
         <div className="life-ties">

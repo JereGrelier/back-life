@@ -49,6 +49,7 @@ describe("yearSnapshots", () => {
         year,
         world: { ...base, mapSvg: null, meta: { ...base.meta, year } },
         agents: [],
+        roster: [],
         rngState: year,
       })),
     );

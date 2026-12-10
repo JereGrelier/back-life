@@ -1,4 +1,11 @@
-import { assertCohort, assertWorld, type Person, type World } from "@back-life/shared";
+import {
+  assertWorld,
+  coerceCohort,
+  coerceRoster,
+  type ColdNpc,
+  type Person,
+  type World,
+} from "@back-life/shared";
 import type { FollowTarget } from "./follow";
 import { createIdbKv, createMemoryKv, type KvStore } from "./kvStore";
 import type { YearCheckpoint } from "./yearSnapshots";
@@ -22,6 +29,8 @@ export interface SessionSnapshot {
   readonly prefs: SessionPrefs;
   readonly world: World;
   readonly agents: readonly Person[];
+  /** Cold named NPCs (O4); empty on legacy sessions. */
+  readonly roster: readonly ColdNpc[];
   readonly follow: FollowTarget;
   /** Opaque Mulberry32 state; null = cold-start from seed|sim. */
   readonly rngState: number | null;
@@ -81,10 +90,15 @@ function normalizeSnapshot(
     const world = normalizeWorld(data.world as World);
     const prefs = normalizePrefs(data.prefs);
     const agents = normalizeAgents(data.agents);
+    const roster = normalizeRoster(
+      (data as Partial<SessionSnapshot>).roster,
+      agents,
+      world.meta.year,
+    );
     const follow = normalizeFollow(data.follow);
     const rngState = normalizeRngState(data.rngState);
     const checkpoints = normalizeCheckpoints(data.checkpoints);
-    return { prefs, world, agents, follow, rngState, checkpoints };
+    return { prefs, world, agents, roster, follow, rngState, checkpoints };
   } catch {
     return null;
   }
@@ -152,6 +166,7 @@ export async function saveSession(
           prefs: snapshot.prefs,
           world: snapshot.world,
           agents: snapshot.agents,
+          roster: snapshot.roster,
           follow: snapshot.follow,
           rngState: snapshot.rngState,
         }),
@@ -165,6 +180,7 @@ export async function saveSession(
       prefs: snapshot.prefs,
       world: snapshot.world,
       agents: snapshot.agents,
+      roster: snapshot.roster,
       follow: snapshot.follow,
       rngState: snapshot.rngState,
       checkpoints: snapshot.checkpoints,
@@ -211,13 +227,25 @@ function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {
 }
 
 function normalizeAgents(raw: unknown): readonly Person[] {
-  if (!Array.isArray(raw)) return [];
-  try {
-    assertCohort(raw as Person[]);
-    return raw as Person[];
-  } catch {
-    return [];
-  }
+  return coerceCohort(raw);
+}
+
+function normalizeRoster(
+  raw: unknown,
+  agents: readonly Person[],
+  year: number,
+): readonly ColdNpc[] {
+  const fromBlob = coerceRoster(raw);
+  if (fromBlob.length > 0) return fromBlob;
+  // Legacy P1 sessions: derive a minimal roster from the hot cohort.
+  return agents.map((person) => ({
+    id: person.id,
+    name: person.name,
+    burgId: person.burgId,
+    cultureId: person.cultureId,
+    job: person.job,
+    birthYear: year - person.age,
+  }));
 }
 
 function normalizeFollow(raw: unknown): FollowTarget {
@@ -252,25 +280,35 @@ function normalizeCheckpoints(raw: unknown): readonly YearCheckpoint[] {
       typeof row.rngState === "number" && Number.isFinite(row.rngState)
         ? row.rngState >>> 0
         : 0;
+    const roster = normalizeRoster(
+      (row as { roster?: unknown }).roster,
+      agents,
+      Math.trunc(row.year),
+    );
     out.push({
       year: Math.trunc(row.year),
       world: { ...normalizeWorld(row.world as World), mapSvg: null },
       agents,
+      roster,
       rngState,
     });
   }
   return out.sort((a, b) => a.year - b.year);
 }
 
-/** Drop follow targets that no longer exist in the loaded world/cohort. */
+/** Drop follow targets that no longer exist in the loaded world/cohort/roster. */
 export function sanitizeFollow(
   follow: FollowTarget,
   world: World,
   agents: readonly Person[],
+  roster: readonly ColdNpc[] = [],
 ): FollowTarget {
   if (!follow) return null;
   if (follow.kind === "person") {
-    return agents.some((a) => a.id === follow.id) ? follow : null;
+    return agents.some((a) => a.id === follow.id) ||
+      roster.some((c) => c.id === follow.id)
+      ? follow
+      : null;
   }
   return world.burgs.some((b) => b.id === follow.id) ? follow : null;
 }

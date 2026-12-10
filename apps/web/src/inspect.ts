@@ -1,4 +1,12 @@
-import type { Burg, Person, SimEvent, State, World } from "@back-life/shared";
+import type {
+  Burg,
+  ColdNpc,
+  Job,
+  Person,
+  SimEvent,
+  State,
+  World,
+} from "@back-life/shared";
 
 export type InspectSelection =
   | { readonly kind: "burg"; readonly id: number }
@@ -21,8 +29,10 @@ export interface BurgInspectData {
   readonly wealthDisplay: string;
   /** Host-cell habitability (FMG), or null if cell missing. */
   readonly habitabilityDisplay: string | null;
-  /** Cohort members currently at this burg (not macro population). */
+  /** Hot cohort members currently at this burg (not macro population). */
   readonly residents: readonly BurgResidentDisplay[];
+  /** Cold roster count at this burg (O4). */
+  readonly coldResidentCount: number;
   readonly events: readonly SimEvent[];
 }
 
@@ -44,6 +54,9 @@ export interface PersonInspectData {
   readonly burg: Burg | null;
   readonly state: State | null;
   readonly agendaLabel: string;
+  readonly jobLabel: string;
+  readonly purseDisplay: string;
+  readonly inventoryDisplay: readonly string[];
   readonly needsDisplay: readonly { readonly key: string; readonly value: string }[];
   readonly tiesDisplay: readonly {
     readonly otherId: number;
@@ -113,6 +126,7 @@ export function buildBurgInspect(
   world: World,
   burgId: number,
   agents: readonly Person[] = [],
+  roster: readonly ColdNpc[] = [],
 ): BurgInspectData | null {
   const burg = world.burgs.find((b) => b.id === burgId);
   if (!burg) return null;
@@ -122,6 +136,7 @@ export function buildBurgInspect(
     cell && cell.cultureId > 0
       ? (world.cultures.find((c) => c.id === cell.cultureId) ?? null)
       : null;
+  const hotIds = new Set(agents.map((a) => a.id));
   return {
     kind: "burg",
     burg,
@@ -139,6 +154,9 @@ export function buildBurgInspect(
         age: a.age,
         agendaLabel: agendaLabel(a.agenda),
       })),
+    coldResidentCount: roster.filter(
+      (c) => c.burgId === burg.id && !hotIds.has(c.id),
+    ).length,
     events: eventsRelatedToBurg(world.events, burg),
   };
 }
@@ -194,6 +212,9 @@ export function buildPersonInspect(
     burg,
     state,
     agendaLabel: agendaLabel(person.agenda),
+    jobLabel: jobLabel(person.job),
+    purseDisplay: `¤${Math.round(person.purse)}`,
+    inventoryDisplay: person.inventory.map((item) => item.label),
     needsDisplay: [
       { key: "Nourriture", value: pct(person.needs.food) },
       { key: "Sûreté", value: pct(person.needs.safety) },
@@ -214,8 +235,11 @@ export function buildInspect(
   world: World,
   selection: InspectSelection,
   agents: readonly Person[] = [],
+  roster: readonly ColdNpc[] = [],
 ): InspectData | null {
-  if (selection.kind === "burg") return buildBurgInspect(world, selection.id, agents);
+  if (selection.kind === "burg") {
+    return buildBurgInspect(world, selection.id, agents, roster);
+  }
   if (selection.kind === "state") return buildStateInspect(world, selection.id);
   const person = agents.find((a) => a.id === selection.id);
   return person ? buildPersonInspect(world, person, agents) : null;
@@ -233,6 +257,23 @@ function agendaLabel(agenda: Person["agenda"]): string {
       return "Travailler";
     default:
       return "Rester";
+  }
+}
+
+export function jobLabel(job: Job): string {
+  switch (job) {
+    case "farmer":
+      return "Fermier";
+    case "smith":
+      return "Forgeron";
+    case "clerk":
+      return "Clerc";
+    case "soldier":
+      return "Soldat";
+    case "trader":
+      return "Marchand";
+    default:
+      return "Manœuvre";
   }
 }
 

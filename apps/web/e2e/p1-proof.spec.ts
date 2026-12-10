@@ -21,10 +21,14 @@ test.describe("P1 preuve vies suivables", () => {
     // Boot auto-charge la fixture si localStorage vide (voir App.tsx).
     const cohort = page.getByRole("complementary", { name: "Cohorte suivable" });
     await expect(cohort).toBeVisible({ timeout: 15_000 });
-    await expect(page.getByText(/12 vies/)).toBeVisible();
+    await expect(page.getByText(/Vies actives \(\d+\)/)).toBeVisible();
+    await expect(page.getByText(/\+\d+ dans le monde/)).toBeVisible();
 
     const rows = cohort.locator("li");
-    await expect(rows).toHaveCount(12);
+    await expect(rows.first()).toBeVisible();
+    const rowCount = await rows.count();
+    expect(rowCount).toBeGreaterThanOrEqual(8);
+    expect(rowCount).toBeLessThanOrEqual(80);
 
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByText(/· an 1 ·/)).toBeVisible();
@@ -37,7 +41,7 @@ test.describe("P1 preuve vies suivables", () => {
       .click();
     await expect(page.locator(".journal-panel .journal-count")).not.toHaveText("0");
 
-    const followCount = 6;
+    const followCount = Math.min(6, rowCount);
     let sawTies = false;
     let sawMove = false;
     let sawChronicle = false;

@@ -135,6 +135,9 @@ const agents: readonly Person[] = [
     needs: { food: 0.8, safety: 0.7, belonging: 0.5, status: 0.4 },
     agenda: "work",
     ties: [],
+    job: "smith",
+    purse: 12,
+    inventory: [{ id: "i1", label: "Hammer", kind: "smith" }],
   },
   {
     id: 11,
@@ -145,6 +148,9 @@ const agents: readonly Person[] = [
     needs: { food: 0.5, safety: 0.5, belonging: 0.5, status: 0.5 },
     agenda: "stay",
     ties: [],
+    job: "farmer",
+    purse: 3,
+    inventory: [],
   },
   {
     id: 12,
@@ -155,6 +161,9 @@ const agents: readonly Person[] = [
     needs: { food: 0.3, safety: 0.2, belonging: 0.6, status: 0.1 },
     agenda: "flee",
     ties: [],
+    job: "soldier",
+    purse: 8,
+    inventory: [],
   },
 ];
 

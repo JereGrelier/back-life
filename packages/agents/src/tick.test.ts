@@ -2,7 +2,7 @@ import { createRng, type Person } from "@back-life/shared";
 import { createSyntheticWorld, runYears, tick } from "@back-life/sim-core";
 import { describe, expect, it } from "vitest";
 import { spawnCohort } from "./spawn.js";
-import { tickAgents } from "./tick.js";
+import { tickAgents, workPurseDelta } from "./tick.js";
 
 describe("tickAgents", () => {
   it("ages the cohort and stays deterministic", () => {
@@ -224,53 +224,141 @@ describe("tickAgents", () => {
     expect(kinHits).toBeGreaterThan(decoyHits);
   });
 
-  it("can emit co-located rival follow-up life events", () => {
-    let world = createSyntheticWorld("rival-beat");
-    world = {
-      ...world,
-      cultures: [{ id: 1, name: "Nordics", color: "#445566" }],
-    };
-    const [a, b] = spawnCohort(world, createRng("rival-spawn"), { count: 2 });
-    let agents: readonly Person[] = [
-      {
-        ...a!,
-        burgId: 1,
-        cultureId: 1,
-        age: 30,
-        agenda: "stay",
-        needs: { food: 0.7, safety: 0.8, belonging: 0.6, status: 0.6 },
-        ties: [{ otherId: b!.id, kind: "rival", strength: -0.5 }],
-      },
-      {
-        ...b!,
-        burgId: 1,
-        cultureId: 1,
-        age: 30,
-        agenda: "stay",
-        needs: { food: 0.7, safety: 0.8, belonging: 0.6, status: 0.6 },
-        ties: [{ otherId: a!.id, kind: "rival", strength: -0.5 }],
-      },
-    ];
+  it("emits auto skirmish for co-located rivals (boosted by war)", () => {
+    const base = createSyntheticWorld("rival-beat");
+    const [a, b] = spawnCohort(base, createRng("rival-spawn"), { count: 2 });
+    const wealthBefore = base.burgs.map((burg) => burg.wealth);
 
-    let sawFollowUp = false;
-    for (let i = 0; i < 40; i += 1) {
-      const rng = createRng(`rival-beat-${i}`);
-      world = { ...world, meta: { ...world.meta, year: world.meta.year + 1 } };
-      const result = tickAgents(world, agents, rng);
-      world = result.world;
-      agents = result.agents;
+    let sawSkirmish = false;
+    for (let i = 0; i < 60; i += 1) {
+      const year = base.meta.year + 1 + i;
+      const world = {
+        ...base,
+        meta: { ...base.meta, year },
+        cultures: [{ id: 1, name: "Nordics", color: "#445566" }],
+        events: [
+          {
+            id: `${year - 1}-war-keep`,
+            year: year - 1,
+            kind: "war" as const,
+            title: "War",
+            body: "Fighting.",
+            payload: { stateId: 1, attacker: 2, defender: 1 },
+          },
+        ],
+      };
+      const agents: readonly Person[] = [
+        {
+          ...a!,
+          burgId: 1,
+          cultureId: 1,
+          age: 30,
+          agenda: "stay",
+          needs: { food: 0.7, safety: 0.9, belonging: 0.6, status: 0.6 },
+          ties: [{ otherId: b!.id, kind: "rival", strength: -0.5 }],
+        },
+        {
+          ...b!,
+          burgId: 1,
+          cultureId: 1,
+          age: 30,
+          agenda: "stay",
+          needs: { food: 0.7, safety: 0.9, belonging: 0.6, status: 0.6 },
+          ties: [{ otherId: a!.id, kind: "rival", strength: -0.5 }],
+        },
+      ];
+      const result = tickAgents(world, agents, createRng(`rival-beat-${i}`));
+      expect(result.world.burgs.map((burg) => burg.wealth)).toEqual(wealthBefore);
       if (
-        world.events.some(
-          (e) =>
-            e.kind === "life" &&
-            e.payload.flavour === "rival" &&
-            /spar again/i.test(e.title),
+        result.world.events.some(
+          (e) => e.kind === "life" && e.payload.flavour === "skirmish",
         )
       ) {
-        sawFollowUp = true;
+        sawSkirmish = true;
         break;
       }
     }
-    expect(sawFollowUp).toBe(true);
+    expect(sawSkirmish).toBe(true);
+  });
+
+  it("emits auto dialogue for co-located friends", () => {
+    const base = createSyntheticWorld("friend-talk");
+    const [a, b] = spawnCohort(base, createRng("friend-spawn"), { count: 2 });
+
+    let sawParley = false;
+    for (let i = 0; i < 60; i += 1) {
+      const world = {
+        ...base,
+        meta: { ...base.meta, year: base.meta.year + 1 + i },
+        cultures: [{ id: 1, name: "Nordics", color: "#445566" }],
+        events: [],
+      };
+      const agents: readonly Person[] = [
+        {
+          ...a!,
+          burgId: 1,
+          cultureId: 1,
+          age: 30,
+          agenda: "stay",
+          needs: { food: 0.7, safety: 0.9, belonging: 0.6, status: 0.6 },
+          ties: [{ otherId: b!.id, kind: "friend", strength: 0.5 }],
+        },
+        {
+          ...b!,
+          burgId: 1,
+          cultureId: 1,
+          age: 30,
+          agenda: "stay",
+          needs: { food: 0.7, safety: 0.9, belonging: 0.6, status: 0.6 },
+          ties: [{ otherId: a!.id, kind: "friend", strength: 0.5 }],
+        },
+      ];
+      const result = tickAgents(world, agents, createRng(`friend-talk-${i}`));
+      const event = result.world.events.find(
+        (e) => e.kind === "life" && e.payload.flavour === "parley",
+      );
+      if (event) {
+        sawParley = true;
+        expect(event.body).toMatch(/:/);
+        break;
+      }
+    }
+    expect(sawParley).toBe(true);
+  });
+
+  it("accrues purse on work without mutating burg wealth", () => {
+    let world = createSyntheticWorld("work-purse");
+    const burgWealthBefore = world.burgs.map((b) => b.wealth);
+    const seeded = spawnCohort(world, createRng("work-spawn"), { count: 4 }).map((p) => ({
+      ...p,
+      age: 30,
+      agenda: "work" as const,
+      needs: { food: 0.4, safety: 0.8, belonging: 0.5, status: 0.2 },
+      purse: 0,
+      inventory: [],
+    }));
+
+    let agents: readonly Person[] = seeded;
+    let sawWork = false;
+    let purseGrew = false;
+    for (let i = 0; i < 30; i += 1) {
+      world = { ...world, meta: { ...world.meta, year: world.meta.year + 1 } };
+      const beforePurse = new Map(agents.map((a) => [a.id, a.purse]));
+      const result = tickAgents(world, agents, createRng(`work-purse-${i}`));
+      world = result.world;
+      agents = result.agents;
+      expect(world.burgs.map((b) => b.wealth)).toEqual(burgWealthBefore);
+      if (world.events.some((e) => e.kind === "life" && e.payload.flavour === "work")) {
+        sawWork = true;
+      }
+      for (const person of agents) {
+        if ((beforePurse.get(person.id) ?? 0) < person.purse) purseGrew = true;
+        expect(person.inventory.length).toBeLessThanOrEqual(4);
+      }
+      if (sawWork && purseGrew) break;
+    }
+    expect(sawWork).toBe(true);
+    expect(purseGrew).toBe(true);
+    expect(workPurseDelta(80, "trader")).toBeGreaterThan(workPurseDelta(80, "farmer"));
   });
 });

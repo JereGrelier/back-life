@@ -13,6 +13,9 @@ describe("spawnCohort", () => {
       expect(burgIds.has(person.burgId)).toBe(true);
       expect(person.name.length).toBeGreaterThan(0);
       expect(person.ties).toEqual([]);
+      expect(person.job).toBeTruthy();
+      expect(person.purse).toBeGreaterThanOrEqual(0);
+      expect(person.inventory).toEqual([]);
     }
     const ids = new Set(agents.map((a) => a.id));
     expect(ids.size).toBe(12);
@@ -51,5 +54,12 @@ describe("spawnCohort", () => {
       ],
     };
     expect(nextPersonId(survivors, withJournal)).toBe(deadId + 1);
+  });
+
+  it("does not reuse ids present on the cold roster", () => {
+    const world = createSyntheticWorld("roster-ids");
+    const agents = spawnCohort(world, createRng("roster-ids"), { count: 4 });
+    const roster = Array.from({ length: 1000 }, (_, i) => ({ id: i + 1 }));
+    expect(nextPersonId(agents, world, roster)).toBe(1001);
   });
 });
