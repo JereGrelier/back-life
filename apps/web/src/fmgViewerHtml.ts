@@ -1,7 +1,9 @@
+import { BURG_LABEL_TIER_MIN_ZOOM } from "./burgLabels";
 import { FMG_DISPLAY_CSS } from "./fmgDisplayCss";
 
 /** Build a standalone HTML document that pan/zooms an FMG SVG + live overlay. */
 export function buildFmgViewerHtml(mapSvg: string, title: string): string {
+  const tierMinZoom = JSON.stringify(BURG_LABEL_TIER_MIN_ZOOM);
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -47,21 +49,48 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     }
     #vp.drag { cursor: grabbing; }
     #stage {
-      transform-origin: 0 0;
-      will-change: transform;
+      width: 100%;
+      height: 100%;
     }
     #stage svg {
       display: block;
+      width: 100%;
+      height: 100%;
       max-width: none;
       background: transparent;
     }
     /* FMG layer masks / fill-rules (not embedded in the .map SVG). */
     ${FMG_DISPLAY_CSS}
 
+    /* Progressive labels come from our overlay; hide FMG's static #labels. */
+    #labels {
+      display: none !important;
+    }
+
     #backlife-overlay,
     #backlife-focus,
-    #backlife-flash {
+    #backlife-flash,
+    #backlife-heat,
+    #backlife-labels {
       pointer-events: none;
+    }
+    #backlife-labels .burg-label {
+      font-family: Georgia, "Times New Roman", serif;
+      fill: #1c1914;
+      stroke: #f5f0e6;
+      stroke-width: 0.35;
+      paint-order: stroke;
+      text-anchor: middle;
+      opacity: 0.95;
+    }
+    #backlife-labels .burg-label.capital {
+      font-weight: 700;
+    }
+    #backlife-heat {
+      opacity: 0.9;
+    }
+    #backlife-heat .heat {
+      stroke: none;
     }
     #backlife-overlay .own {
       opacity: 0.72;
@@ -95,7 +124,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
 </head>
 <body>
   <div id="bar">
-    <span>Molette : zoom · Glisser : pan · Carte FMG</span>
+    <span>Molette : zoom · Clic : fiche · Glisser : pan</span>
     <button type="button" id="reset">Reset vue</button>
   </div>
   <div id="vp"><div id="stage">${mapSvg}</div></div>
@@ -106,18 +135,35 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     const svg = stage.querySelector("svg");
     const NS = "http://www.w3.org/2000/svg";
 
-    let scale = 1;
-    let tx = 0;
-    let ty = 0;
+    // Camera: viewBox zoom (keeps SVG vectors sharp). zoom=1 → fitted map.
+    let mapW = 1000;
+    let mapH = 600;
+    let zoom = 1;
+    let cx = 500;
+    let cy = 300;
     let dragging = false;
     let lastX = 0;
     let lastY = 0;
+    let pointerStartX = 0;
+    let pointerStartY = 0;
+    let pointerMoved = false;
     let focusGroup = null;
     let overlayRoot = null;
+    let heatLayer = null;
     let ownershipLayer = null;
     let burgsLayer = null;
     let flashLayer = null;
+    let labelsLayer = null;
+    let heatVisible = true;
+    let burgLabels = [];
+    let populationRate = 1000;
+    let lastLabelZoom = -1;
     const ownershipNodes = new Map();
+    const TIER_MIN_ZOOM = ${tierMinZoom};
+    const MIN_ZOOM = 0.6;
+    const MAX_ZOOM = 24;
+    const CLICK_PX = 6;
+    const HIT_PX = 18;
 
     const FLASH_COLORS = {
       war: "#d94a3c",
@@ -126,7 +172,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       decline: "#8b5a2b"
     };
 
-    function mapSize() {
+    function readMapSize() {
       if (!svg) return { w: 1000, h: 600 };
       const vb = svg.viewBox && svg.viewBox.baseVal;
       if (vb && vb.width > 0 && vb.height > 0) return { w: vb.width, h: vb.height };
@@ -140,19 +186,137 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       return { w: 1000, h: 600 };
     }
 
+    (function initMapSize() {
+      const size = readMapSize();
+      mapW = size.w;
+      mapH = size.h;
+      cx = mapW / 2;
+      cy = mapH / 2;
+      if (svg) {
+        svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
+        svg.removeAttribute("width");
+        svg.removeAttribute("height");
+      }
+    })();
+
+    function baseViewSize() {
+      const pad = 24;
+      const cw = Math.max(1, vp.clientWidth - pad * 2);
+      const ch = Math.max(1, vp.clientHeight - pad * 2);
+      const aspect = cw / ch;
+      const mapAspect = mapW / mapH;
+      if (mapAspect > aspect) return { w: mapW, h: mapW / aspect };
+      return { w: mapH * aspect, h: mapH };
+    }
+
+    function viewSize() {
+      const base = baseViewSize();
+      const z = Math.max(MIN_ZOOM, zoom);
+      return { w: base.w / z, h: base.h / z };
+    }
+
     function apply() {
-      stage.style.transform = "translate(" + tx + "px," + ty + "px) scale(" + scale + ")";
+      if (!svg) return;
+      const { w: vw, h: vh } = viewSize();
+      const vx = cx - vw / 2;
+      const vy = cy - vh / 2;
+      svg.setAttribute("viewBox", vx + " " + vy + " " + vw + " " + vh);
+      if (Math.abs(zoom - lastLabelZoom) > 0.02) refreshBurgLabels();
+    }
+
+    function screenToMap(sx, sy) {
+      const { w: vw, h: vh } = viewSize();
+      return {
+        x: cx - vw / 2 + (sx / Math.max(1, vp.clientWidth)) * vw,
+        y: cy - vh / 2 + (sy / Math.max(1, vp.clientHeight)) * vh
+      };
+    }
+
+    function ensureLabelsLayer() {
+      if (!svg) return null;
+      if (!labelsLayer || !labelsLayer.isConnected) {
+        labelsLayer = document.createElementNS(NS, "g");
+        labelsLayer.setAttribute("id", "backlife-labels");
+      }
+      // Always last child so heat/ownership never cover names.
+      svg.appendChild(labelsLayer);
+      return labelsLayer;
+    }
+
+    function hideFmgCapitalLabels() {
+      if (!svg) return;
+      const group = svg.querySelector('#labels [data-group="capital"]');
+      if (group) group.setAttribute("opacity", "0");
+    }
+
+    function refreshBurgLabels() {
+      const layer = ensureLabelsLayer();
+      if (!layer) return;
+      lastLabelZoom = zoom;
+      layer.innerHTML = "";
+      if (!burgLabels.length) return;
+      const { w: vw } = viewSize();
+      const clientW = Math.max(1, vp.clientWidth);
+      const pxToUser = vw / clientW;
+      for (let i = 0; i < burgLabels.length; i++) {
+        const b = burgLabels[i];
+        const min = Number(TIER_MIN_ZOOM[b.tier]) || Number(b.minScale) || TIER_MIN_ZOOM.hamlet;
+        if (!(zoom >= min)) continue;
+        const font = (b.capital ? 13 : 11) * pxToUser;
+        const name = document.createElementNS(NS, "text");
+        name.setAttribute("class", "burg-label" + (b.capital ? " capital" : ""));
+        name.setAttribute("x", String(b.x));
+        name.setAttribute("y", String(b.y - (b.capital ? 10 : 7) * pxToUser));
+        name.setAttribute("font-size", String(font));
+        name.setAttribute("stroke-width", String(font * 0.28));
+        name.textContent = b.name;
+        layer.appendChild(name);
+      }
+    }
+
+    function setBurgLabels(list, rate) {
+      burgLabels = list || [];
+      populationRate = Number(rate) > 0 ? Number(rate) : 1000;
+      hideFmgCapitalLabels();
+      refreshBurgLabels();
+    }
+
+    function nearestBurgId(mapX, mapY, maxDist) {
+      let bestId = 0;
+      let bestD2 = maxDist * maxDist;
+      for (let i = 0; i < burgLabels.length; i++) {
+        const b = burgLabels[i];
+        const dx = Number(b.x) - mapX;
+        const dy = Number(b.y) - mapY;
+        const d2 = dx * dx + dy * dy;
+        if (d2 <= bestD2) {
+          bestD2 = d2;
+          bestId = Number(b.id) || 0;
+        }
+      }
+      return bestId > 0 ? bestId : null;
+    }
+
+    function emitBurgClick(clientX, clientY) {
+      const rect = vp.getBoundingClientRect();
+      const mx = clientX - rect.left;
+      const my = clientY - rect.top;
+      const map = screenToMap(mx, my);
+      const { w: vw } = viewSize();
+      const maxDist = HIT_PX * (vw / Math.max(1, vp.clientWidth));
+      const id = nearestBurgId(map.x, map.y, maxDist);
+      if (id != null) {
+        parent.postMessage({ type: "back-life-burg-click", id: id }, "*");
+      } else {
+        parent.postMessage({ type: "back-life-burg-click", id: null }, "*");
+      }
     }
 
     function fit() {
       if (!svg) return;
-      const { w: sw, h: sh } = mapSize();
-      const pad = 24;
-      const sx = (vp.clientWidth - pad * 2) / sw;
-      const sy = (vp.clientHeight - pad * 2) / sh;
-      scale = Math.max(0.05, Math.min(sx, sy));
-      tx = (vp.clientWidth - sw * scale) / 2;
-      ty = (vp.clientHeight - sh * scale) / 2;
+      zoom = 1;
+      cx = mapW / 2;
+      cy = mapH / 2;
       apply();
     }
 
@@ -174,18 +338,64 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       if (overlayRoot && overlayRoot.isConnected) return overlayRoot;
       overlayRoot = document.createElementNS(NS, "g");
       overlayRoot.setAttribute("id", "backlife-overlay");
+      // z-order: heat → ownership → burgs → flash
+      heatLayer = document.createElementNS(NS, "g");
+      heatLayer.setAttribute("id", "backlife-heat");
       ownershipLayer = document.createElementNS(NS, "g");
       ownershipLayer.setAttribute("data-layer", "ownership");
       burgsLayer = document.createElementNS(NS, "g");
       burgsLayer.setAttribute("data-layer", "burgs");
       flashLayer = document.createElementNS(NS, "g");
       flashLayer.setAttribute("id", "backlife-flash");
+      overlayRoot.appendChild(heatLayer);
       overlayRoot.appendChild(ownershipLayer);
       overlayRoot.appendChild(burgsLayer);
       overlayRoot.appendChild(flashLayer);
       svg.appendChild(overlayRoot);
+      if (labelsLayer) svg.appendChild(labelsLayer);
       ownershipNodes.clear();
       return overlayRoot;
+    }
+
+    function heatFill(t) {
+      const clamped = Math.min(1, Math.max(0, Number(t) || 0));
+      const hue = 55 * (1 - clamped);
+      return "hsl(" + hue + " 90% 50%)";
+    }
+
+    function heatOpacity(t) {
+      const clamped = Math.min(1, Math.max(0, Number(t) || 0));
+      return 0.12 + clamped * 0.33;
+    }
+
+    function applyHeat(heat, cellRadius) {
+      ensureOverlay();
+      heatLayer.innerHTML = "";
+      heatLayer.style.display = heatVisible ? "block" : "none";
+      if (!heatVisible) return;
+      // Burgs are point features — keep heat discs readable without a cell lattice.
+      const r = Math.max(4, (Number(cellRadius) || 8) * 0.55);
+      const list = heat || [];
+      for (let i = 0; i < list.length; i++) {
+        const h = list[i];
+        const t = Number(h.t);
+        if (!(t > 0)) continue;
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("class", "heat");
+        c.setAttribute("cx", String(h.x));
+        c.setAttribute("cy", String(h.y));
+        c.setAttribute("r", String(r));
+        c.setAttribute("fill", heatFill(t));
+        c.setAttribute("fill-opacity", String(heatOpacity(t)));
+        heatLayer.appendChild(c);
+      }
+    }
+
+    function setHeatVisible(on) {
+      heatVisible = !!on;
+      if (!heatLayer) return;
+      heatLayer.style.display = heatVisible ? "block" : "none";
+      if (!heatVisible) heatLayer.innerHTML = "";
     }
 
     function focusOn(x, y) {
@@ -195,10 +405,9 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       g.setAttribute("transform", "translate(" + x + "," + y + ")");
       g.style.display = "block";
 
-      const targetScale = Math.min(4.5, Math.max(scale, 2.2));
-      scale = targetScale;
-      tx = vp.clientWidth / 2 - x * scale;
-      ty = vp.clientHeight / 2 - y * scale;
+      zoom = Math.min(6, Math.max(zoom, 2.5));
+      cx = x;
+      cy = y;
       apply();
 
       const pulse = g.querySelector(".pulse");
@@ -294,6 +503,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     }
 
     function applyDelta(data) {
+      applyHeat(data.heat, data.cellRadius);
       applyOwnership(data);
       applyBurgs(data.burgs);
       const flashes = data.flashes || [];
@@ -308,18 +518,20 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       const rect = vp.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
+      const before = screenToMap(mx, my);
       const factor = e.deltaY < 0 ? 1.12 : 1 / 1.12;
-      const next = Math.min(12, Math.max(0.05, scale * factor));
-      const wx = (mx - tx) / scale;
-      const wy = (my - ty) / scale;
-      scale = next;
-      tx = mx - wx * scale;
-      ty = my - wy * scale;
+      zoom = Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, zoom * factor));
+      const after = screenToMap(mx, my);
+      cx += before.x - after.x;
+      cy += before.y - after.y;
       apply();
     }, { passive: false });
 
     vp.addEventListener("pointerdown", (e) => {
       dragging = true;
+      pointerMoved = false;
+      pointerStartX = e.clientX;
+      pointerStartY = e.clientY;
       lastX = e.clientX;
       lastY = e.clientY;
       vp.classList.add("drag");
@@ -327,16 +539,26 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     });
     vp.addEventListener("pointermove", (e) => {
       if (!dragging) return;
-      tx += e.clientX - lastX;
-      ty += e.clientY - lastY;
+      const movedX = e.clientX - pointerStartX;
+      const movedY = e.clientY - pointerStartY;
+      if (!pointerMoved && (movedX * movedX + movedY * movedY) > CLICK_PX * CLICK_PX) {
+        pointerMoved = true;
+      }
+      const { w: vw, h: vh } = viewSize();
+      const dx = e.clientX - lastX;
+      const dy = e.clientY - lastY;
+      cx -= (dx / Math.max(1, vp.clientWidth)) * vw;
+      cy -= (dy / Math.max(1, vp.clientHeight)) * vh;
       lastX = e.clientX;
       lastY = e.clientY;
       apply();
     });
     function endDrag(e) {
+      const wasClick = dragging && !pointerMoved;
       dragging = false;
       vp.classList.remove("drag");
       try { vp.releasePointerCapture(e.pointerId); } catch (_) {}
+      if (wasClick) emitBurgClick(e.clientX, e.clientY);
     }
     vp.addEventListener("pointerup", endDrag);
     vp.addEventListener("pointercancel", endDrag);
@@ -352,6 +574,14 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
       if (data.type === "back-life-focus-clear") {
         clearFocus();
+        return;
+      }
+      if (data.type === "back-life-heat-toggle") {
+        setHeatVisible(!!data.on);
+        return;
+      }
+      if (data.type === "back-life-burg-labels") {
+        setBurgLabels(data.labels, data.populationRate);
         return;
       }
       if (data.type === "back-life-world-delta") {

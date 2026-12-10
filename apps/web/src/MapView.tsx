@@ -1,14 +1,19 @@
 import type { World } from "@back-life/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
+import { buildBurgLabels } from "./burgLabels";
 import type { MapFocus } from "./eventFocus";
 import { buildFmgViewerHtml } from "./fmgViewerHtml";
 import {
   burgOverlayRadius,
+  buildHeatLayer,
   buildWorldDelta,
   cellOverlayRadius,
   emptyWorldDeltaState,
+  heatFill,
+  heatOpacity,
   type BurgDot,
   type EventFlash,
+  type HeatDot,
   type OwnershipDot,
   type WorldDeltaMessage,
   type WorldDeltaState,
@@ -21,14 +26,17 @@ interface PendingDelta {
   ownershipFull: boolean;
   burgs: readonly BurgDot[];
   flashes: EventFlash[];
+  heat: readonly HeatDot[];
 }
 
 interface MapViewProps {
   world: World;
   focus: MapFocus | null;
+  heatmapEnabled: boolean;
+  onBurgSelect: (burgId: number | null) => void;
 }
 
-export function MapView({ world, focus }: MapViewProps) {
+export function MapView({ world, focus, heatmapEnabled, onBurgSelect }: MapViewProps) {
   if (world.mapSvg) {
     return (
       <FmgSvgFrame
@@ -36,10 +44,19 @@ export function MapView({ world, focus }: MapViewProps) {
         title={world.meta.mapName}
         world={world}
         focus={focus}
+        heatmapEnabled={heatmapEnabled}
+        onBurgSelect={onBurgSelect}
       />
     );
   }
-  return <CellFallbackMap world={world} focus={focus} />;
+  return (
+    <CellFallbackMap
+      world={world}
+      focus={focus}
+      heatmapEnabled={heatmapEnabled}
+      onBurgSelect={onBurgSelect}
+    />
+  );
 }
 
 function FmgSvgFrame({
@@ -47,11 +64,15 @@ function FmgSvgFrame({
   title,
   world,
   focus,
+  heatmapEnabled,
+  onBurgSelect,
 }: {
   mapSvg: string;
   title: string;
   world: World;
   focus: MapFocus | null;
+  heatmapEnabled: boolean;
+  onBurgSelect: (burgId: number | null) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string | null>(null);
@@ -87,6 +108,7 @@ function FmgSvgFrame({
       ownershipFull: pending.ownershipFull,
       burgs: pending.burgs,
       flashes: pending.flashes,
+      heat: pending.heat,
     };
     win.postMessage(message, "*");
   };
@@ -96,11 +118,11 @@ function FmgSvgFrame({
     rafRef.current = window.requestAnimationFrame(flushPendingDelta);
   };
 
-  const enqueueWorldDelta = (nextWorld: World) => {
+  const enqueueWorldDelta = (nextWorld: World, includeHeat: boolean) => {
     const { message, next } = buildWorldDelta(nextWorld, deltaStateRef.current, {
-      // FMG SVG stays the base map; show only cells that drifted from baseline.
       ownershipMode: "drift",
       includeBurgs: false,
+      includeHeat,
     });
     deltaStateRef.current = next;
     const existing = pendingDeltaRef.current;
@@ -112,6 +134,7 @@ function FmgSvgFrame({
         ownershipFull: message.ownershipFull,
         burgs: message.burgs,
         flashes: [...message.flashes],
+        heat: message.heat,
       };
     } else {
       for (const dot of message.ownership) {
@@ -124,6 +147,7 @@ function FmgSvgFrame({
         ownershipFull: existing.ownershipFull,
         burgs: message.burgs,
         flashes: [...existing.flashes, ...message.flashes],
+        heat: message.heat,
       };
     }
     if (readyRef.current) scheduleFlush();
@@ -147,15 +171,21 @@ function FmgSvgFrame({
 
   useEffect(() => {
     const onMessage = (event: MessageEvent) => {
-      if (event.data?.type !== "back-life-map-ready") return;
       if (event.source !== iframeRef.current?.contentWindow) return;
-      readyRef.current = true;
-      setReady(true);
-      scheduleFlush();
+      if (event.data?.type === "back-life-map-ready") {
+        readyRef.current = true;
+        setReady(true);
+        scheduleFlush();
+        return;
+      }
+      if (event.data?.type === "back-life-burg-click") {
+        const id = event.data.id;
+        onBurgSelect(typeof id === "number" && id > 0 ? id : null);
+      }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, []);
+  }, [onBurgSelect]);
 
   useEffect(() => {
     if (!ready) return;
@@ -178,8 +208,31 @@ function FmgSvgFrame({
   }, [focus, ready]);
 
   useEffect(() => {
-    enqueueWorldDelta(world);
-  }, [world]);
+    enqueueWorldDelta(world, heatmapEnabled);
+  }, [world, heatmapEnabled]);
+
+  useEffect(() => {
+    if (!ready) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "back-life-heat-toggle", on: heatmapEnabled },
+      "*",
+    );
+  }, [heatmapEnabled, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    // Names/coords are stable for a map; skip per-tick resends during Play.
+    win.postMessage(
+      {
+        type: "back-life-burg-labels",
+        labels: buildBurgLabels(world),
+        populationRate: world.meta.populationRate,
+      },
+      "*",
+    );
+  }, [ready, world.meta.seed, world.meta.populationRate]);
 
   return (
     <div className="map-frame map-frame-iframe">
@@ -200,21 +253,31 @@ function FmgSvgFrame({
 function CellFallbackMap({
   world,
   focus,
+  heatmapEnabled,
+  onBurgSelect,
 }: {
   world: World;
   focus: MapFocus | null;
+  heatmapEnabled: boolean;
+  onBurgSelect: (burgId: number | null) => void;
 }) {
   const { graphWidth: width, graphHeight: height } = world.meta;
   const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
   const cellRadius = cellOverlayRadius(width, height, world.cells.length);
   const flashes = useFallbackFlashes(world);
+  const heat = heatmapEnabled ? buildHeatLayer(world) : [];
 
   return (
     <div className="map-frame">
       <p className="map-fallback-note">
         Pas de SVG FMG dans ce fichier — vue cells de secours.
       </p>
-      <svg viewBox={`0 0 ${width} ${height}`} role="img" aria-label={world.meta.mapName}>
+      <svg
+        viewBox={`0 0 ${width} ${height}`}
+        role="img"
+        aria-label={world.meta.mapName}
+        onClick={() => onBurgSelect(null)}
+      >
         <rect x={0} y={0} width={width} height={height} fill="#3d5a73" />
         {world.cells.map((cell) => (
           <circle
@@ -224,6 +287,16 @@ function CellFallbackMap({
             r={cellRadius}
             fill={cell.biomeColor}
             opacity={cell.habitability <= 0 ? 0.85 : 1}
+          />
+        ))}
+        {heat.map((h) => (
+          <circle
+            key={`heat-${h.id}`}
+            cx={h.x}
+            cy={h.y}
+            r={cellRadius * 0.85}
+            fill={heatFill(h.t)}
+            opacity={heatOpacity(h.t)}
           />
         ))}
         {world.cells
@@ -242,7 +315,14 @@ function CellFallbackMap({
           const color = stateColor.get(burg.stateId) ?? "#666";
           const r = burgOverlayRadius(burg.population, burg.capital);
           return (
-            <g key={burg.id}>
+            <g
+              key={burg.id}
+              style={{ cursor: "pointer" }}
+              onClick={(e) => {
+                e.stopPropagation();
+                onBurgSelect(burg.id);
+              }}
+            >
               <circle
                 cx={burg.x}
                 cy={burg.y}

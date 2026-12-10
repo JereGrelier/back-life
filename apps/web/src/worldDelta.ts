@@ -34,6 +34,14 @@ export interface EventFlash {
   readonly kind: FlashKind;
 }
 
+/** Normalized population intensity for heatmap overlay (`t` in 0..1). */
+export interface HeatDot {
+  readonly id: number;
+  readonly x: number;
+  readonly y: number;
+  readonly t: number;
+}
+
 export interface WorldDeltaMessage {
   readonly type: "back-life-world-delta";
   readonly year: number;
@@ -42,6 +50,7 @@ export interface WorldDeltaMessage {
   readonly ownershipFull: boolean;
   readonly burgs: readonly BurgDot[];
   readonly flashes: readonly EventFlash[];
+  readonly heat: readonly HeatDot[];
 }
 
 export interface WorldDeltaState {
@@ -56,6 +65,8 @@ export interface BuildWorldDeltaOptions {
   readonly ownershipMode?: OwnershipPaintMode;
   /** When false, skip burg overlay (FMG SVG already has burgIcons). Default true. */
   readonly includeBurgs?: boolean;
+  /** When true, include absolute population heatmap dots. Default false. */
+  readonly includeHeat?: boolean;
 }
 
 const FLASH_KINDS = new Set<EventKind>([
@@ -80,6 +91,47 @@ export function burgOverlayRadius(population: number, capital: boolean): number 
   return capital ? 7 : 4 + Math.min(6, Math.sqrt(Math.max(0, population)));
 }
 
+/** Percentile of a non-descending sorted numeric array (`p` in 0..100). */
+export function percentileSorted(sortedAsc: readonly number[], p: number): number {
+  if (sortedAsc.length === 0) return 0;
+  const rank = Math.ceil((Math.min(100, Math.max(0, p)) / 100) * sortedAsc.length);
+  const idx = Math.min(sortedAsc.length - 1, Math.max(0, rank - 1));
+  return sortedAsc[idx]!;
+}
+
+/** Yellow → orange → red fill for heatmap intensity. */
+export function heatFill(t: number): string {
+  const clamped = Math.min(1, Math.max(0, t));
+  const hue = 55 * (1 - clamped);
+  return `hsl(${hue} 90% 50%)`;
+}
+
+export function heatOpacity(t: number): number {
+  const clamped = Math.min(1, Math.max(0, t));
+  return 0.12 + clamped * 0.33;
+}
+
+/**
+ * Absolute population heat at burg coordinates only.
+ * Cell lattice x/y are synthetic and do not follow FMG coastlines — painting
+ * rural `cell.pop` there falsely dots the ocean. Burgs carry real FMG x/y.
+ * `t` = population / p95, clamped to 1.
+ */
+export function buildHeatLayer(world: World): HeatDot[] {
+  const burgs = world.burgs.filter((b) => b.population > 0);
+  const positive = burgs
+    .map((b) => b.population)
+    .sort((a, b) => a - b);
+  const p95 = percentileSorted(positive, 95) || 1;
+
+  return burgs.map((b) => ({
+    id: b.id,
+    x: b.x,
+    y: b.y,
+    t: Math.min(1, b.population / p95),
+  }));
+}
+
 export function emptyWorldDeltaState(): WorldDeltaState {
   return {
     ownershipByCell: new Map(),
@@ -96,6 +148,7 @@ export function buildWorldDelta(
 ): { message: WorldDeltaMessage; next: WorldDeltaState } {
   const ownershipMode = options.ownershipMode ?? "full";
   const includeBurgs = options.includeBurgs !== false;
+  const includeHeat = options.includeHeat === true;
   const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
   const cellRadius = cellOverlayRadius(
     world.meta.graphWidth,
@@ -206,6 +259,7 @@ export function buildWorldDelta(
       : world.events.slice(prev.lastEventCount);
 
   const flashes = flashesFromEvents(newEvents, world);
+  const heat = includeHeat ? buildHeatLayer(world) : [];
 
   const message: WorldDeltaMessage = {
     type: "back-life-world-delta",
@@ -215,6 +269,7 @@ export function buildWorldDelta(
     ownershipFull,
     burgs,
     flashes,
+    heat,
   };
 
   return {

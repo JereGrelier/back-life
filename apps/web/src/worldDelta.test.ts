@@ -1,10 +1,12 @@
 import type { SimEvent, World } from "@back-life/shared";
 import { describe, expect, it } from "vitest";
 import {
+  buildHeatLayer,
   buildWorldDelta,
   burgOverlayRadius,
   cellOverlayRadius,
   emptyWorldDeltaState,
+  percentileSorted,
 } from "./worldDelta";
 
 const world: World = {
@@ -107,6 +109,48 @@ describe("overlay radius helpers", () => {
   it("sizes capital burgs fixed and others by pop", () => {
     expect(burgOverlayRadius(9, true)).toBe(7);
     expect(burgOverlayRadius(9, false)).toBe(4 + 3);
+  });
+});
+
+describe("buildHeatLayer", () => {
+  it("uses burg coords only and normalizes on p95", () => {
+    const dense: World = {
+      ...world,
+      burgs: [
+        { ...world.burgs[0]!, population: 1, x: 10, y: 10 },
+        { ...world.burgs[1]!, population: 100, x: 40, y: 40 },
+      ],
+      // Fake rural pop on ocean lattice cell must not appear in heat.
+      cells: world.cells.map((c) =>
+        c.id === 3 ? { ...c, pop: 999, habitability: 0 } : c,
+      ),
+    };
+    const heat = buildHeatLayer(dense);
+    expect(heat).toHaveLength(2);
+    expect(heat.find((h) => h.id === 3)).toBeUndefined();
+    expect(heat.find((h) => h.id === 1)?.t).toBeCloseTo(1 / 100);
+    expect(heat.find((h) => h.id === 2)?.t).toBe(1);
+    expect(heat.find((h) => h.id === 2)).toMatchObject({ x: 40, y: 40 });
+  });
+
+  it("returns empty heat when includeHeat is false", () => {
+    const { message } = buildWorldDelta(world, emptyWorldDeltaState(), {
+      includeHeat: false,
+    });
+    expect(message.heat).toEqual([]);
+  });
+
+  it("includes heat when includeHeat is true", () => {
+    const { message } = buildWorldDelta(world, emptyWorldDeltaState(), {
+      includeHeat: true,
+    });
+    expect(message.heat.length).toBe(2);
+    expect(message.heat.every((h) => h.t > 0 && h.t <= 1)).toBe(true);
+  });
+
+  it("computes percentileSorted", () => {
+    expect(percentileSorted([1, 2, 3, 4, 5, 6, 7, 8, 9, 10], 95)).toBe(10);
+    expect(percentileSorted([], 95)).toBe(0);
   });
 });
 

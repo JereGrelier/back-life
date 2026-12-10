@@ -1,9 +1,14 @@
 import { parseMap } from "@back-life/fmg-import";
 import { createRng, type SimEvent, type World } from "@back-life/shared";
 import { tick } from "@back-life/sim-core";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { EventJournal } from "./EventJournal";
+import { InspectPanel } from "./InspectPanel";
 import { resolveEventFocus, type MapFocus } from "./eventFocus";
+import {
+  buildInspect,
+  type InspectSelection,
+} from "./inspect";
 import { MapView } from "./MapView";
 import { TimeControls, type Speed } from "./TimeControls";
 
@@ -15,6 +20,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
+  const [inspectSelection, setInspectSelection] = useState<InspectSelection | null>(null);
+  const [heatmapEnabled, setHeatmapEnabled] = useState(true);
   const focusTokenRef = useRef(0);
   const rngRef = useRef(createRng("back-life"));
   const worldRef = useRef<World | null>(null);
@@ -31,6 +38,52 @@ export function App() {
     commitWorld(tick(current, rngRef.current));
   }, [commitWorld]);
 
+  const clearInspect = useCallback(() => {
+    setInspectSelection(null);
+    setFocus(null);
+  }, []);
+
+  const focusOnPoint = useCallback((x: number, y: number, label: string) => {
+    focusTokenRef.current += 1;
+    setFocus({ x, y, label, token: focusTokenRef.current });
+  }, []);
+
+  const selectBurg = useCallback(
+    (burgId: number | null) => {
+      if (burgId == null) {
+        clearInspect();
+        return;
+      }
+      const current = worldRef.current;
+      const burg = current?.burgs.find((b) => b.id === burgId);
+      if (!burg) return;
+      setInspectSelection({ kind: "burg", id: burgId });
+      focusOnPoint(burg.x, burg.y, burg.name);
+    },
+    [clearInspect, focusOnPoint],
+  );
+
+  const selectState = useCallback(
+    (stateId: number) => {
+      const current = worldRef.current;
+      const state = current?.states.find((s) => s.id === stateId);
+      if (!state || !current) return;
+      setInspectSelection({ kind: "state", id: stateId });
+      const capital = current.burgs.find((b) => b.id === state.capitalBurgId);
+      if (capital) {
+        focusOnPoint(capital.x, capital.y, state.name);
+        return;
+      }
+      const burgs = current.burgs.filter((b) => b.stateId === stateId);
+      if (burgs.length > 0) {
+        const x = burgs.reduce((sum, b) => sum + b.x, 0) / burgs.length;
+        const y = burgs.reduce((sum, b) => sum + b.y, 0) / burgs.length;
+        focusOnPoint(x, y, state.name);
+      }
+    },
+    [focusOnPoint],
+  );
+
   const loadRaw = useCallback(
     (raw: string, label: string) => {
       try {
@@ -41,6 +94,7 @@ export function App() {
         setPlaying(false);
         setFocus(null);
         setSelectedEventId(null);
+        setInspectSelection(null);
         setError(null);
       } catch (err) {
         setError(
@@ -88,6 +142,7 @@ export function App() {
     setPlaying(false);
     setFocus(null);
     setSelectedEventId(null);
+    setInspectSelection(null);
   };
 
   const onSelectEvent = (event: SimEvent) => {
@@ -98,6 +153,11 @@ export function App() {
     const nextFocus = resolveEventFocus(event, current, focusTokenRef.current);
     setFocus(nextFocus);
   };
+
+  const inspectData = useMemo(
+    () => (world && inspectSelection ? buildInspect(world, inspectSelection) : null),
+    [world, inspectSelection],
+  );
 
   return (
     <div className="app">
@@ -127,6 +187,15 @@ export function App() {
             onReset={onReset}
             onSpeed={setSpeed}
           />
+          <button
+            type="button"
+            className={heatmapEnabled ? "is-active" : undefined}
+            aria-pressed={heatmapEnabled}
+            disabled={!world}
+            onClick={() => setHeatmapEnabled((on) => !on)}
+          >
+            Population
+          </button>
         </div>
         {world ? (
           <div className="meta">
@@ -141,13 +210,43 @@ export function App() {
       {world ? (
         <div className="layout">
           <section className="map-panel">
-            <MapView world={world} focus={focus} />
+            <div className="map-stack">
+              <MapView
+                world={world}
+                focus={focus}
+                heatmapEnabled={heatmapEnabled}
+                onBurgSelect={selectBurg}
+              />
+              {inspectData ? (
+                <InspectPanel
+                  data={inspectData}
+                  onClose={clearInspect}
+                  onSelectEvent={onSelectEvent}
+                  onSelectState={selectState}
+                  onSelectBurg={selectBurg}
+                />
+              ) : null}
+            </div>
             <div className="legend">
+              {heatmapEnabled ? (
+                <span className="heat-legend" title="Population urbaine (burgs)">
+                  Population (burgs)
+                  <span className="swatch heat-swatch heat-low" />
+                  <span className="swatch heat-swatch heat-mid" />
+                  <span className="swatch heat-swatch heat-high" />
+                  faible → forte
+                </span>
+              ) : null}
               {world.states.map((state) => (
-                <span key={state.id}>
+                <button
+                  key={state.id}
+                  type="button"
+                  className="legend-state"
+                  onClick={() => selectState(state.id)}
+                >
                   <span className="swatch" style={{ background: state.color }} />
                   {state.name} (¤{Math.round(state.wealth)})
-                </span>
+                </button>
               ))}
             </div>
           </section>
