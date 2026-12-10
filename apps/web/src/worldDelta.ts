@@ -4,7 +4,7 @@ import { resolveEventFocus } from "./eventFocus";
 
 export type { BurgVisual } from "./burgGlyph";
 
-export type FlashKind = "war" | "border_shift" | "boom" | "decline";
+export type FlashKind = "war" | "border_shift" | "boom" | "decline" | "plague";
 
 /**
  * full = every owned cell (fallback map).
@@ -32,6 +32,7 @@ export interface BurgDot {
 }
 
 export interface EventFlash {
+  readonly eventId: string;
   readonly x: number;
   readonly y: number;
   readonly kind: FlashKind;
@@ -81,6 +82,7 @@ const FLASH_KINDS = new Set<EventKind>([
   "border_shift",
   "boom",
   "decline",
+  "plague",
 ]);
 
 export function cellOverlayRadius(
@@ -303,6 +305,7 @@ function flashesFromEvents(
     const point = resolveEventFocus(event, world, 0);
     if (!point) continue;
     out.push({
+      eventId: event.id,
       x: point.x,
       y: point.y,
       kind: event.kind as FlashKind,

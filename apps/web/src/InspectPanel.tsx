@@ -60,7 +60,7 @@ function BurgBody({
   onClose: () => void;
   onSelectState?: (stateId: number) => void;
 }) {
-  const { burg, state, populationDisplay, wealthDisplay } = data;
+  const { burg, state, cultureName, populationDisplay, wealthDisplay } = data;
   return (
     <>
       <div className="burg-inspect-header">
@@ -105,6 +105,12 @@ function BurgBody({
             )}
           </dd>
         </div>
+        {cultureName ? (
+          <div>
+            <dt>Culture</dt>
+            <dd>{cultureName}</dd>
+          </div>
+        ) : null}
       </dl>
     </>
   );

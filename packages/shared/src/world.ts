@@ -4,6 +4,7 @@ export type EventKind =
   | "growth"
   | "decline"
   | "famine"
+  | "plague"
   | "boom"
   | "border_shift"
   | "war"
@@ -21,12 +22,19 @@ export interface WorldMeta {
   readonly mapSeed: string;
 }
 
+export interface Culture {
+  readonly id: number;
+  readonly name: string;
+  readonly color: string;
+}
+
 export interface Cell {
   readonly id: number;
   readonly biome: number;
   readonly biomeColor: string;
   readonly stateId: number;
   readonly burgId: number;
+  readonly cultureId: number;
   readonly pop: number;
   readonly habitability: number;
   readonly x: number;
@@ -67,6 +75,7 @@ export interface World {
   readonly cells: readonly Cell[];
   readonly burgs: readonly Burg[];
   readonly states: readonly State[];
+  readonly cultures: readonly Culture[];
   readonly events: readonly SimEvent[];
   /** Serialized SVG from FMG `.map` line 5 (display only; null if absent). */
   readonly mapSvg: string | null;

@@ -40,6 +40,30 @@ describe("parseMap", () => {
     expect(northportCell?.x).toBe(120);
     expect(northportCell?.y).toBe(80);
     expect(world.mapSvg).toBeNull(); // fixture SVG is an empty placeholder
+    expect(world.cultures).toEqual([]);
+    expect(world.cells.every((c) => c.cultureId === 0)).toBe(true);
+  });
+
+  it("soft-parses cultures JSON and culture CSV", () => {
+    const raw = readFileSync(fixturePath, "utf8");
+    const lines = raw.split("\r\n");
+    lines[13] = JSON.stringify([
+      { i: 0, name: "" },
+      { i: 1, name: "Riverfolk", color: "#4455aa" },
+    ]);
+    lines[19] = "0,1,1,0,0,0,0,0,1,0,0,0";
+    const world = parseMap(lines.join("\r\n"));
+    expect(world.cultures).toEqual([{ id: 1, name: "Riverfolk", color: "#4455aa" }]);
+    expect(world.cells[1]?.cultureId).toBe(1);
+    expect(world.cells[3]?.cultureId).toBe(0);
+  });
+
+  it("ignores malformed cultures line", () => {
+    const raw = readFileSync(fixturePath, "utf8");
+    const lines = raw.split("\r\n");
+    lines[13] = "{not-json";
+    const world = parseMap(lines.join("\r\n"));
+    expect(world.cultures).toEqual([]);
   });
 
   it("rejects truncated files", () => {

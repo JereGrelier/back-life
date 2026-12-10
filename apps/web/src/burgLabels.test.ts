@@ -67,6 +67,7 @@ const world: World = {
   ],
   states: [],
   events: [],
+  cultures: [],
   mapSvg: null,
 };
 

@@ -76,6 +76,7 @@ describe("buildBurgIconScales", () => {
       ],
       states: [],
       events: [],
+      cultures: [],
       mapSvg: null,
     };
 

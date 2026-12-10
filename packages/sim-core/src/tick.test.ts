@@ -78,4 +78,9 @@ describe("tick", () => {
     }
     expect(sawFamine).toBe(true);
   });
+
+  it("can emit plague over many years", () => {
+    const result = runYears(createSyntheticWorld("plague"), 200, "plague-hunt");
+    expect(result.events.some((e) => e.kind === "plague")).toBe(true);
+  });
 });

@@ -306,11 +306,44 @@ button.primary {
   font-size: 0.8rem;
 }
 
+.stats-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem 1.1rem;
+  width: 100%;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+
+.stats-strip strong {
+  color: var(--ink);
+  font-weight: 650;
+}
+
 .journal-header {
   padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--line);
   font-weight: 600;
   flex-shrink: 0;
+}
+
+.journal-scope {
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.journal-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  padding: 0.55rem 0.75rem;
+  border-bottom: 1px solid var(--line);
+  flex-shrink: 0;
+}
+
+.journal-filters button {
+  padding: 0.2rem 0.45rem;
+  font-size: 0.75rem;
 }
 
 .journal {

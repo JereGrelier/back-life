@@ -26,6 +26,7 @@ const world: World = {
       biomeColor: "#ccc",
       stateId: 1,
       burgId: 0,
+      cultureId: 0,
       pop: 3,
       habitability: 50,
       x: 10,
@@ -97,6 +98,7 @@ const world: World = {
       payload: { stateId: 2 },
     },
   ] satisfies SimEvent[],
+  cultures: [],
   mapSvg: null,
 };
 
@@ -126,6 +128,7 @@ describe("buildBurgInspect", () => {
     expect(data?.kind).toBe("burg");
     expect(data?.burg.name).toBe("Cap");
     expect(data?.state?.name).toBe("Aurora");
+    expect(data?.cultureName).toBeNull();
     expect(data?.populationDisplay.replace(/\s/g, "")).toBe("19500");
     expect(data?.events).toHaveLength(2);
   });

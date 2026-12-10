@@ -72,6 +72,7 @@ describe("buildBurgVisuals", () => {
         },
       ],
       events: [],
+      cultures: [],
       mapSvg: null,
     };
 

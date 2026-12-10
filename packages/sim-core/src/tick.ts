@@ -53,15 +53,18 @@ export function tick(world: World, rng: Rng): World {
   const nextCells = pressureResult.cells;
   states = pressureResult.states;
 
-  emitThresholdEvents(world, nextCells, burgs, states, rng, pushEvent);
+  const plaguedCells = applyPlague(nextCells, states, rng, pushEvent);
+
+  emitThresholdEvents(world, plaguedCells, burgs, states, rng, pushEvent);
 
   const events = trimEvents([...world.events, ...newEvents]);
 
   const next: World = {
     meta: { ...world.meta, year },
-    cells: nextCells,
+    cells: plaguedCells,
     burgs,
     states,
+    cultures: world.cultures,
     events,
     mapSvg: world.mapSvg,
   };
@@ -254,6 +257,30 @@ function applyStatePressure(
       return s;
     }),
   };
+}
+
+function applyPlague(
+  cells: readonly Cell[],
+  states: readonly State[],
+  rng: Rng,
+  pushEvent: (kind: SimEvent["kind"], title: string, payload?: SimEvent["payload"]) => void,
+): Cell[] {
+  if (states.length === 0 || !rng.chance(0.03)) return [...cells];
+  const state = states[rng.nextInt(states.length)]!;
+  const targets = cells.filter((c) => c.stateId === state.id && c.pop > 0);
+  if (targets.length === 0) return [...cells];
+
+  const hit = new Set(targets.map((c) => c.id));
+  pushEvent("plague", `Plague sweeps through ${state.name}`, {
+    stateId: state.id,
+    cells: targets.length,
+  });
+
+  return cells.map((c) => {
+    if (!hit.has(c.id)) return c;
+    const pop = Math.max(0, round4(c.pop * (0.55 + rng.next() * 0.25)));
+    return pop === c.pop ? c : { ...c, pop };
+  });
 }
 
 function emitThresholdEvents(

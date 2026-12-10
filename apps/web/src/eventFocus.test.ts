@@ -20,6 +20,7 @@ const world: World = {
       biomeColor: "#c8d68f",
       stateId: 1,
       burgId: 0,
+      cultureId: 0,
       pop: 1,
       habitability: 50,
       x: 40,
@@ -50,6 +51,7 @@ const world: World = {
     },
   ],
   events: [],
+  cultures: [],
   mapSvg: null,
 };
 

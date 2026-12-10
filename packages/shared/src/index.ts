@@ -1,6 +1,7 @@
 export type {
   Burg,
   Cell,
+  Culture,
   EventKind,
   Seed,
   SimEvent,

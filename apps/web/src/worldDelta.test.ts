@@ -27,6 +27,7 @@ const world: World = {
       biomeColor: "#c8d68f",
       stateId: 1,
       burgId: 0,
+      cultureId: 0,
       pop: 1,
       habitability: 50,
       x: 10,
@@ -38,6 +39,7 @@ const world: World = {
       biomeColor: "#c8d68f",
       stateId: 2,
       burgId: 0,
+      cultureId: 0,
       pop: 1,
       habitability: 50,
       x: 40,
@@ -49,6 +51,7 @@ const world: World = {
       biomeColor: "#466eab",
       stateId: 0,
       burgId: 0,
+      cultureId: 0,
       pop: 0,
       habitability: 0,
       x: 90,
@@ -98,6 +101,7 @@ const world: World = {
     },
   ],
   events: [],
+  cultures: [],
   mapSvg: null,
 };
 
@@ -266,7 +270,7 @@ describe("buildWorldDelta", () => {
       },
     ]);
     expect(message.flashes).toEqual([
-      { x: 40, y: 40, kind: "border_shift" },
+      { eventId: "2-1", x: 40, y: 40, kind: "border_shift" },
     ]);
   });
 
@@ -290,6 +294,8 @@ describe("buildWorldDelta", () => {
     const { message } = buildWorldDelta(nextWorld, first.next, {
       ownershipMode: "changes",
     });
-    expect(message.flashes).toEqual([{ x: 10, y: 10, kind: "boom" }]);
+    expect(message.flashes).toEqual([
+      { eventId: "2-1", x: 10, y: 10, kind: "boom" },
+    ]);
   });
 });

@@ -35,10 +35,21 @@ interface MapViewProps {
   world: World;
   focus: MapFocus | null;
   heatmapEnabled: boolean;
+  driftEnabled: boolean;
+  glyphsEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
+  onEventSelect: (eventId: string) => void;
 }
 
-export function MapView({ world, focus, heatmapEnabled, onBurgSelect }: MapViewProps) {
+export function MapView({
+  world,
+  focus,
+  heatmapEnabled,
+  driftEnabled,
+  glyphsEnabled,
+  onBurgSelect,
+  onEventSelect,
+}: MapViewProps) {
   if (world.mapSvg) {
     return (
       <FmgSvgFrame
@@ -47,7 +58,10 @@ export function MapView({ world, focus, heatmapEnabled, onBurgSelect }: MapViewP
         world={world}
         focus={focus}
         heatmapEnabled={heatmapEnabled}
+        driftEnabled={driftEnabled}
+        glyphsEnabled={glyphsEnabled}
         onBurgSelect={onBurgSelect}
+        onEventSelect={onEventSelect}
       />
     );
   }
@@ -57,6 +71,7 @@ export function MapView({ world, focus, heatmapEnabled, onBurgSelect }: MapViewP
       focus={focus}
       heatmapEnabled={heatmapEnabled}
       onBurgSelect={onBurgSelect}
+      onEventSelect={onEventSelect}
     />
   );
 }
@@ -67,14 +82,20 @@ function FmgSvgFrame({
   world,
   focus,
   heatmapEnabled,
+  driftEnabled,
+  glyphsEnabled,
   onBurgSelect,
+  onEventSelect,
 }: {
   mapSvg: string;
   title: string;
   world: World;
   focus: MapFocus | null;
   heatmapEnabled: boolean;
+  driftEnabled: boolean;
+  glyphsEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
+  onEventSelect: (eventId: string) => void;
 }) {
   const iframeRef = useRef<HTMLIFrameElement>(null);
   const [src, setSrc] = useState<string | null>(null);
@@ -121,12 +142,17 @@ function FmgSvgFrame({
     rafRef.current = window.requestAnimationFrame(flushPendingDelta);
   };
 
-  const enqueueWorldDelta = (nextWorld: World, includeHeat: boolean) => {
+  const enqueueWorldDelta = (
+    nextWorld: World,
+    includeHeat: boolean,
+    includeDrift: boolean,
+    includeGlyphs: boolean,
+  ) => {
     const { message, next } = buildWorldDelta(nextWorld, deltaStateRef.current, {
-      ownershipMode: "drift",
+      ownershipMode: includeDrift ? "drift" : "none",
       includeBurgs: false,
       includeHeat,
-      includeBurgVisuals: true,
+      includeBurgVisuals: includeGlyphs,
     });
     deltaStateRef.current = next;
     const existing = pendingDeltaRef.current;
@@ -187,11 +213,16 @@ function FmgSvgFrame({
       if (event.data?.type === "back-life-burg-click") {
         const id = event.data.id;
         onBurgSelect(typeof id === "number" && id > 0 ? id : null);
+        return;
+      }
+      if (event.data?.type === "back-life-event-click") {
+        const id = event.data.id;
+        if (typeof id === "string" && id.length > 0) onEventSelect(id);
       }
     };
     window.addEventListener("message", onMessage);
     return () => window.removeEventListener("message", onMessage);
-  }, [onBurgSelect]);
+  }, [onBurgSelect, onEventSelect]);
 
   useEffect(() => {
     if (!ready) return;
@@ -214,8 +245,8 @@ function FmgSvgFrame({
   }, [focus, ready]);
 
   useEffect(() => {
-    enqueueWorldDelta(world, heatmapEnabled);
-  }, [world, heatmapEnabled]);
+    enqueueWorldDelta(world, heatmapEnabled, driftEnabled, glyphsEnabled);
+  }, [world, heatmapEnabled, driftEnabled, glyphsEnabled]);
 
   useEffect(() => {
     if (!ready) return;
@@ -261,11 +292,13 @@ function CellFallbackMap({
   focus,
   heatmapEnabled,
   onBurgSelect,
+  onEventSelect,
 }: {
   world: World;
   focus: MapFocus | null;
   heatmapEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
+  onEventSelect: (eventId: string) => void;
 }) {
   const { graphWidth: width, graphHeight: height } = world.meta;
   const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
@@ -353,7 +386,11 @@ function CellFallbackMap({
           );
         })}
         {flashes.map((flash, i) => (
-          <FallbackFlash key={`${flash.kind}-${i}-${flash.x}-${flash.y}`} flash={flash} />
+          <FallbackFlash
+            key={`${flash.eventId}-${i}`}
+            flash={flash}
+            onSelect={() => onEventSelect(flash.eventId)}
+          />
         ))}
         {focus ? (
           <g transform={`translate(${focus.x}, ${focus.y})`}>
@@ -371,6 +408,7 @@ const FALLBACK_FLASH_COLORS: Record<EventFlash["kind"], string> = {
   border_shift: "#f0c24b",
   boom: "#3cb371",
   decline: "#8b5a2b",
+  plague: "#6b3fa0",
 };
 
 function useFallbackFlashes(world: World): EventFlash[] {
@@ -389,9 +427,23 @@ function useFallbackFlashes(world: World): EventFlash[] {
   return flashes;
 }
 
-function FallbackFlash({ flash }: { flash: EventFlash }) {
+function FallbackFlash({
+  flash,
+  onSelect,
+}: {
+  flash: EventFlash;
+  onSelect: () => void;
+}) {
   return (
-    <g transform={`translate(${flash.x}, ${flash.y})`}>
+    <g
+      transform={`translate(${flash.x}, ${flash.y})`}
+      style={{ cursor: "pointer" }}
+      onClick={(e) => {
+        e.stopPropagation();
+        onSelect();
+      }}
+    >
+      <circle r={28} fill="transparent" />
       <circle
         r={22}
         fill="none"

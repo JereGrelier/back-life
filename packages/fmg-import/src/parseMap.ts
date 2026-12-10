@@ -1,4 +1,4 @@
-import type { Burg, Cell, Seed, State, World } from "@back-life/shared";
+import type { Burg, Cell, Culture, Seed, State, World } from "@back-life/shared";
 import { normalizeFmgSvgForHtml } from "./normalizeSvg.js";
 
 const MIN_LINES = 26;
@@ -47,6 +47,13 @@ interface FmgBurgRaw {
   y?: number;
   population?: number;
   capital?: number | boolean;
+  removed?: boolean;
+}
+
+interface FmgCultureRaw {
+  i?: number;
+  name?: string;
+  color?: string;
   removed?: boolean;
 }
 
@@ -100,12 +107,20 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     );
   }
 
+  const cultures = parseCulturesSoft(lines[13] ?? "");
   const biomesCsv = parseCsvNumbers(lines[16] ?? "");
   const burgCsv = parseCsvNumbers(lines[17] ?? "");
+  const cultureCsv = parseCsvNumbers(lines[19] ?? "");
   const popCsv = parseCsvNumbers(lines[21] ?? "");
   const stateCsv = parseCsvNumbers(lines[25] ?? "");
 
-  const cellCount = Math.max(biomesCsv.length, burgCsv.length, popCsv.length, stateCsv.length);
+  const cellCount = Math.max(
+    biomesCsv.length,
+    burgCsv.length,
+    cultureCsv.length,
+    popCsv.length,
+    stateCsv.length,
+  );
   if (cellCount === 0) {
     throw new MapParseError("No cell data found in MAP file");
   }
@@ -137,6 +152,7 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
       biomeColor: info?.color ?? DEFAULT_BIOME_COLORS[biome] ?? "#9aa58c",
       stateId: Math.trunc(stateCsv[id] ?? 0),
       burgId: Math.trunc(burgCsv[id] ?? 0),
+      cultureId: Math.trunc(cultureCsv[id] ?? 0),
       pop: Math.max(0, popCsv[id] ?? 0),
       habitability: info?.habitability ?? defaultHabitability(biome),
     });
@@ -182,9 +198,29 @@ export function parseMap(raw: string, options: ParseMapOptions = {}): World {
     cells,
     burgs,
     states: statesWithWealth,
+    cultures,
     events: [],
     mapSvg,
   };
+}
+
+/** Soft-parse FMG cultures JSON (line 13). Empty / malformed → []. */
+function parseCulturesSoft(line: string): Culture[] {
+  const trimmed = line.trim();
+  if (!trimmed || trimmed === "[]") return [];
+  try {
+    const raw = JSON.parse(trimmed) as FmgCultureRaw[];
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((c) => c && typeof c.i === "number" && c.i > 0 && !c.removed)
+      .map((c) => ({
+        id: c.i as number,
+        name: c.name?.trim() || `Culture ${c.i}`,
+        color: c.color || "#888888",
+      }));
+  } catch {
+    return [];
+  }
 }
 
 function extractMapSvg(line: string): string | null {

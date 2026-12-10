@@ -8,6 +8,7 @@ export interface BurgInspectData {
   readonly kind: "burg";
   readonly burg: Burg;
   readonly state: State | null;
+  readonly cultureName: string | null;
   readonly populationDisplay: string;
   readonly wealthDisplay: string;
   readonly events: readonly SimEvent[];
@@ -84,10 +85,16 @@ export function buildBurgInspect(world: World, burgId: number): BurgInspectData 
   const burg = world.burgs.find((b) => b.id === burgId);
   if (!burg) return null;
   const state = world.states.find((s) => s.id === burg.stateId) ?? null;
+  const cell = world.cells.find((c) => c.id === burg.cellId);
+  const culture =
+    cell && cell.cultureId > 0
+      ? (world.cultures.find((c) => c.id === cell.cultureId) ?? null)
+      : null;
   return {
     kind: "burg",
     burg,
     state,
+    cultureName: culture?.name ?? null,
     populationDisplay: formatPopulation(burg.population, world.meta.populationRate),
     wealthDisplay: `¤${Math.round(burg.wealth)}`,
     events: eventsRelatedToBurg(world.events, burg),

@@ -88,6 +88,10 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #backlife-labels {
       pointer-events: none;
     }
+    #backlife-flash .flash-hit {
+      pointer-events: auto;
+      cursor: pointer;
+    }
     #backlife-labels .burg-label {
       font-family: Georgia, "Times New Roman", serif;
       fill: #1c1914;
@@ -196,7 +200,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       war: "#d94a3c",
       border_shift: "#f0c24b",
       boom: "#3cb371",
-      decline: "#8b5a2b"
+      decline: "#8b5a2b",
+      plague: "#6b3fa0"
     };
 
     function readMapSize() {
@@ -562,10 +567,13 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
     }
 
-    function flashAt(x, y, kind) {
+    function flashAt(x, y, kind, eventId) {
       ensureOverlay();
       if (!Number.isFinite(x) || !Number.isFinite(y)) return;
       const color = FLASH_COLORS[kind] || "#f0c24b";
+      const g = document.createElementNS(NS, "g");
+      g.setAttribute("class", "flash-hit");
+      if (eventId) g.setAttribute("data-event-id", String(eventId));
       const c = document.createElementNS(NS, "circle");
       c.setAttribute("cx", String(x));
       c.setAttribute("cy", String(y));
@@ -574,7 +582,20 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       c.setAttribute("fill-opacity", "0.35");
       c.setAttribute("stroke", color);
       c.setAttribute("stroke-width", "3");
-      flashLayer.appendChild(c);
+      // Invisible hit pad while the pulse expands.
+      const hit = document.createElementNS(NS, "circle");
+      hit.setAttribute("cx", String(x));
+      hit.setAttribute("cy", String(y));
+      hit.setAttribute("r", "28");
+      hit.setAttribute("fill", "transparent");
+      g.appendChild(hit);
+      g.appendChild(c);
+      flashLayer.appendChild(g);
+      g.addEventListener("click", function (ev) {
+        ev.stopPropagation();
+        if (!eventId) return;
+        parent.postMessage({ type: "back-life-event-click", id: String(eventId) }, "*");
+      });
       const anim = c.animate(
         [
           { r: 12, opacity: 0.95, fillOpacity: 0.45 },
@@ -582,7 +603,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         ],
         { duration: 1200, easing: "ease-out" }
       );
-      anim.onfinish = function () { c.remove(); };
+      anim.onfinish = function () { g.remove(); };
     }
 
     function setFmgIconsHidden(hidden) {
@@ -683,7 +704,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       const flashes = data.flashes || [];
       for (let i = 0; i < flashes.length; i++) {
         const f = flashes[i];
-        flashAt(Number(f.x), Number(f.y), f.kind);
+        flashAt(Number(f.x), Number(f.y), f.kind, f.eventId);
       }
     }
 
