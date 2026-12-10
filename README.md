@@ -56,3 +56,18 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 - **A (fait)** : rescale selon pop / richesse / capitale
 - **B (fait)** : glyphs simples (hut → house → hall → keep → palace)
 - **C (futur)** : sprites / silhouettes 2.5D de bâtiments — hors scope POC
+
+## Évolutions différées (post-P1)
+
+Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir seulement si le feed P1 sature.
+
+| ID | Sujet | Stance | Condition de réouverture |
+|----|--------|--------|--------------------------|
+| O1 | Métiers + inventaire mince + purse read-only | Go mince | Feed vies trop plat ; agents n’écrivent pas wealth/pop macro |
+| O2 | Combat / dialogue **auto** (events `life`) | Go auto | Rivaux trop plats ; **pas** d’UI turn-based (casse observe-only) |
+| O3 | Sous-ticks **saison** (×4) | Go conditionnel | Année trop grossière pour needs ; macro reste annuelle |
+| O4 | 1000+ NPCs | Go conditionnel | Uniquement avec LOD hot/cold (~50–100 simulés) ; pas un ×N naïf sur la cohorte |
+| — | Jour monde entier | No | Redesign règles + explosion snapshots |
+| — | Combat / dialogue turn-based (UI) | No produit | Pivot Sims — hors contrat observer |
+
+Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4**.
