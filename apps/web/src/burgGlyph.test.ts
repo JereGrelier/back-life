@@ -1,6 +1,6 @@
 import type { World } from "@back-life/shared";
 import { describe, expect, it } from "vitest";
-import { BURG_GLYPH_MARKUP, buildBurgVisuals, burgGlyphTier } from "./burgGlyph";
+import { BURG_GLYPH_PARTS, buildBurgVisuals, burgGlyphTier } from "./burgGlyph";
 
 describe("burgGlyphTier", () => {
   it("forces palace for capitals", () => {
@@ -15,10 +15,10 @@ describe("burgGlyphTier", () => {
   });
 });
 
-describe("BURG_GLYPH_MARKUP", () => {
-  it("defines every tier", () => {
+describe("BURG_GLYPH_PARTS", () => {
+  it("defines every tier with at least one shape", () => {
     for (const tier of ["hut", "house", "hall", "keep", "palace"] as const) {
-      expect(BURG_GLYPH_MARKUP[tier].length).toBeGreaterThan(10);
+      expect(BURG_GLYPH_PARTS[tier].length).toBeGreaterThan(0);
     }
   });
 });

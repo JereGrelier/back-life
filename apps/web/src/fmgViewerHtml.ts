@@ -1,11 +1,11 @@
-import { BURG_GLYPH_MARKUP } from "./burgGlyph";
+import { BURG_GLYPH_PARTS } from "./burgGlyph";
 import { BURG_LABEL_TIER_MIN_ZOOM } from "./burgLabels";
 import { FMG_DISPLAY_CSS } from "./fmgDisplayCss";
 
 /** Build a standalone HTML document that pan/zooms an FMG SVG + live overlay. */
 export function buildFmgViewerHtml(mapSvg: string, title: string): string {
   const tierMinZoom = JSON.stringify(BURG_LABEL_TIER_MIN_ZOOM);
-  const glyphMarkup = JSON.stringify(BURG_GLYPH_MARKUP);
+  const glyphParts = JSON.stringify(BURG_GLYPH_PARTS);
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -68,18 +68,17 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #labels {
       display: none !important;
     }
-    /* Approach B glyphs replace atlas circles/squares. */
-    #burgIcons {
+    /* Hide FMG atlas markers only after our glyphs are painted. */
+    #burgIcons.backlife-glyphs-on {
       display: none !important;
     }
     #backlife-overlay .burg-glyph {
-      stroke: #1c1914;
-      stroke-width: 0.12;
+      fill: #f5f0e6;
       stroke-linejoin: round;
-      opacity: 0.95;
+      opacity: 0.96;
     }
     #backlife-overlay .burg-glyph.palace {
-      stroke-width: 0.14;
+      stroke-width: 0.16;
     }
 
     #backlife-overlay,
@@ -93,10 +92,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       font-family: Georgia, "Times New Roman", serif;
       fill: #1c1914;
       stroke: #f5f0e6;
-      stroke-width: 0.28em;
+      stroke-width: 0.22em;
       paint-order: stroke;
       text-anchor: middle;
       opacity: 0.95;
+      pointer-events: none;
     }
     #backlife-labels .burg-label.capital {
       font-weight: 700;
@@ -173,19 +173,24 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let heatVisible = true;
     let burgLabels = [];
     let populationRate = 1000;
-    let lastLabelZoom = -1;
     let labelNodes = [];
-    let labelVisibilityKey = -1;
     let cameraRaf = 0;
     let cameraDirty = false;
+    let hasGlyphs = false;
+    let labelFont = 7;
+    let glyphNodes = [];
+    let lodKey = -1;
+    let glyphDefsReady = false;
     const ownershipNodes = new Map();
     const TIER_MIN_ZOOM = ${tierMinZoom};
-    const GLYPH_MARKUP = ${glyphMarkup};
+    const GLYPH_PARTS = ${glyphParts};
+    const GLYPH_TIER_MIN = { palace: 1, keep: 2.2, hall: 3, house: 5, hut: 8 };
+    const HEAT_MIN_ZOOM = 2.4;
     const MIN_ZOOM = 0.6;
     const MAX_ZOOM = 24;
     const CLICK_PX = 6;
     const HIT_PX = 18;
-    const GLYPH_BASE = 3.4;
+    const GLYPH_BASE = 5.2;
 
     const FLASH_COLORS = {
       war: "#d94a3c",
@@ -214,6 +219,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       mapH = size.h;
       cx = mapW / 2;
       cy = mapH / 2;
+      labelFont = Math.max(5.5, Math.min(mapW, mapH) * 0.007);
       if (svg) {
         svg.setAttribute("preserveAspectRatio", "xMidYMid meet");
         svg.removeAttribute("width");
@@ -240,10 +246,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     function applyCamera() {
       if (!svg) return;
       const { w: vw, h: vh } = viewSize();
-      const vx = cx - vw / 2;
-      const vy = cy - vh / 2;
-      svg.setAttribute("viewBox", vx + " " + vy + " " + vw + " " + vh);
-      if (Math.abs(zoom - lastLabelZoom) > 0.01) syncLabelZoom();
+      svg.setAttribute(
+        "viewBox",
+        (cx - vw / 2) + " " + (cy - vh / 2) + " " + vw + " " + vh
+      );
+      syncLod();
     }
 
     function apply() {
@@ -279,9 +286,12 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       if (!labelsLayer || !labelsLayer.isConnected) {
         labelsLayer = document.createElementNS(NS, "g");
         labelsLayer.setAttribute("id", "backlife-labels");
+        labelsLayer.setAttribute("font-size", String(labelFont));
+        svg.appendChild(labelsLayer);
+      } else if (svg.lastChild !== labelsLayer) {
+        // Keep labels above overlays without re-appending every frame.
+        svg.appendChild(labelsLayer);
       }
-      // Always last child so heat/ownership never cover names.
-      svg.appendChild(labelsLayer);
       return labelsLayer;
     }
 
@@ -309,31 +319,37 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         layer.appendChild(name);
         labelNodes.push({ el: name, min: min });
       }
-      lastLabelZoom = -1;
-      labelVisibilityKey = -1;
-      syncLabelZoom();
+      lodKey = -1;
+      syncLod();
     }
 
-    function labelZoomKey(z) {
+    function lodZoomKey(z) {
       return (z >= TIER_MIN_ZOOM.capital ? 1 : 0)
         | (z >= TIER_MIN_ZOOM.major ? 2 : 0)
         | (z >= TIER_MIN_ZOOM.minor ? 4 : 0)
-        | (z >= TIER_MIN_ZOOM.hamlet ? 8 : 0);
+        | (z >= TIER_MIN_ZOOM.hamlet ? 8 : 0)
+        | (z >= GLYPH_TIER_MIN.palace ? 16 : 0)
+        | (z >= GLYPH_TIER_MIN.keep ? 32 : 0)
+        | (z >= GLYPH_TIER_MIN.hall ? 64 : 0)
+        | (z >= GLYPH_TIER_MIN.house ? 128 : 0)
+        | (z >= GLYPH_TIER_MIN.hut ? 256 : 0)
+        | (z >= HEAT_MIN_ZOOM ? 512 : 0);
     }
 
-    function syncLabelZoom() {
-      const layer = ensureLabelsLayer();
-      if (!layer) return;
-      lastLabelZoom = zoom;
-      const { w: vw } = viewSize();
-      const pxToUser = vw / Math.max(1, vp.clientWidth);
-      layer.setAttribute("font-size", String(11 * pxToUser));
-      const key = labelZoomKey(zoom);
-      if (key === labelVisibilityKey) return;
-      labelVisibilityKey = key;
+    function syncLod() {
+      const key = lodZoomKey(zoom);
+      if (key === lodKey) return;
+      lodKey = key;
       for (let i = 0; i < labelNodes.length; i++) {
         const n = labelNodes[i];
         n.el.style.display = zoom >= n.min ? "" : "none";
+      }
+      for (let i = 0; i < glyphNodes.length; i++) {
+        const n = glyphNodes[i];
+        n.el.style.display = zoom >= n.min ? "" : "none";
+      }
+      if (heatLayer) {
+        heatLayer.style.display = heatVisible && zoom >= HEAT_MIN_ZOOM ? "" : "none";
       }
     }
 
@@ -434,7 +450,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     function applyHeat(heat, cellRadius) {
       ensureOverlay();
       heatLayer.innerHTML = "";
-      heatLayer.style.display = heatVisible ? "block" : "none";
+      heatLayer.style.display = heatVisible && zoom >= HEAT_MIN_ZOOM ? "" : "none";
       if (!heatVisible) return;
       // Burgs are point features — keep heat discs readable without a cell lattice.
       const r = Math.max(4, (Number(cellRadius) || 8) * 0.55);
@@ -457,8 +473,12 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     function setHeatVisible(on) {
       heatVisible = !!on;
       if (!heatLayer) return;
-      heatLayer.style.display = heatVisible ? "block" : "none";
-      if (!heatVisible) heatLayer.innerHTML = "";
+      if (!heatVisible) {
+        heatLayer.style.display = "none";
+        heatLayer.innerHTML = "";
+        return;
+      }
+      heatLayer.style.display = zoom >= HEAT_MIN_ZOOM ? "" : "none";
     }
 
     function focusOn(x, y) {
@@ -565,37 +585,89 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       anim.onfinish = function () { c.remove(); };
     }
 
-    function appendSvgMarkup(parent, markup) {
-      const parsed = new DOMParser().parseFromString(
-        '<svg xmlns="' + NS + '">' + markup + "</svg>",
-        "image/svg+xml"
-      );
-      const root = parsed.documentElement;
-      if (!root || root.querySelector("parsererror")) return;
-      while (root.firstChild) {
-        parent.appendChild(document.importNode(root.firstChild, true));
+    function setFmgIconsHidden(hidden) {
+      if (!svg) return;
+      const icons = svg.querySelector("#burgIcons");
+      if (!icons) return;
+      if (hidden) icons.classList.add("backlife-glyphs-on");
+      else icons.classList.remove("backlife-glyphs-on");
+    }
+
+    function appendGlyphParts(parent, parts) {
+      const list = parts || [];
+      for (let i = 0; i < list.length; i++) {
+        const part = list[i];
+        if (part.tag === "path") {
+          const el = document.createElementNS(NS, "path");
+          el.setAttribute("d", part.d);
+          if (part.opacity != null) el.setAttribute("opacity", String(part.opacity));
+          parent.appendChild(el);
+        } else if (part.tag === "rect") {
+          const el = document.createElementNS(NS, "rect");
+          el.setAttribute("x", String(part.x));
+          el.setAttribute("y", String(part.y));
+          el.setAttribute("width", String(part.width));
+          el.setAttribute("height", String(part.height));
+          if (part.opacity != null) el.setAttribute("opacity", String(part.opacity));
+          parent.appendChild(el);
+        }
       }
+    }
+
+    function ensureGlyphDefs() {
+      if (!svg || glyphDefsReady) return;
+      let defs = svg.querySelector("#backlife-glyph-defs");
+      if (!defs) {
+        defs = document.createElementNS(NS, "defs");
+        defs.setAttribute("id", "backlife-glyph-defs");
+        const tiers = Object.keys(GLYPH_PARTS);
+        for (let i = 0; i < tiers.length; i++) {
+          const tier = tiers[i];
+          const sym = document.createElementNS(NS, "symbol");
+          sym.setAttribute("id", "bl-glyph-" + tier);
+          sym.setAttribute("overflow", "visible");
+          appendGlyphParts(sym, GLYPH_PARTS[tier]);
+          defs.appendChild(sym);
+        }
+        svg.insertBefore(defs, svg.firstChild);
+      }
+      glyphDefsReady = true;
     }
 
     function applyBurgVisuals(visuals) {
       ensureOverlay();
+      ensureGlyphDefs();
       burgsLayer.innerHTML = "";
+      glyphNodes = [];
       const list = visuals || [];
+      hasGlyphs = list.length > 0;
+      if (!hasGlyphs) {
+        setFmgIconsHidden(false);
+        return;
+      }
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
         const tier = v.tier || "hut";
-        const markup = GLYPH_MARKUP[tier] || GLYPH_MARKUP.hut;
         const s = Math.max(0.2, Number(v.s) || 1);
-        const g = document.createElementNS(NS, "g");
-        g.setAttribute("class", "burg-glyph" + (tier === "palace" ? " palace" : ""));
-        g.setAttribute(
+        const min = Number(GLYPH_TIER_MIN[tier]) || GLYPH_TIER_MIN.hut;
+        const u = document.createElementNS(NS, "use");
+        u.setAttribute("href", "#bl-glyph-" + tier);
+        u.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#bl-glyph-" + tier);
+        u.setAttribute("class", "burg-glyph" + (tier === "palace" ? " palace" : ""));
+        u.setAttribute(
           "transform",
           "translate(" + v.x + "," + v.y + ") scale(" + (GLYPH_BASE * s) + ")"
         );
-        g.setAttribute("fill", v.color || "#6b6358");
-        appendSvgMarkup(g, markup);
-        burgsLayer.appendChild(g);
+        u.setAttribute("fill", "#f5f0e6");
+        u.setAttribute("stroke", v.color || "#6b6358");
+        u.setAttribute("stroke-width", tier === "palace" ? "0.16" : "0.12");
+        u.style.display = "none";
+        burgsLayer.appendChild(u);
+        glyphNodes.push({ el: u, min: min });
       }
+      setFmgIconsHidden(true);
+      lodKey = -1;
+      syncLod();
     }
 
     function applyDelta(data) {
@@ -604,6 +676,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       if (data.burgVisuals && data.burgVisuals.length) {
         applyBurgVisuals(data.burgVisuals);
       } else {
+        hasGlyphs = false;
+        setFmgIconsHidden(false);
         applyBurgs(data.burgs);
       }
       const flashes = data.flashes || [];

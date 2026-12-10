@@ -13,30 +13,51 @@ export interface BurgVisual {
   readonly color: string;
 }
 
+export type BurgGlyphPart =
+  | { readonly tag: "path"; readonly d: string; readonly opacity?: number }
+  | {
+      readonly tag: "rect";
+      readonly x: number;
+      readonly y: number;
+      readonly width: number;
+      readonly height: number;
+      readonly opacity?: number;
+    };
+
 /**
- * Unit-space SVG markup (origin = burg point, y up negative).
- * Filled/stroked by the parent `<g>`.
+ * Unit-space shapes (origin = burg point). Rendered via createElementNS.
  */
-export const BURG_GLYPH_MARKUP: Record<BurgGlyphTier, string> = {
-  hut:
-    '<path d="M-0.9,0.7 L-0.9,0.05 L0,-0.85 L0.9,0.05 L0.9,0.7 Z"/>' +
-    '<rect x="-0.18" y="0.2" width="0.36" height="0.5"/>',
-  house:
-    '<path d="M-1.15,0.75 L-1.15,0 L0,-1 L1.15,0 L1.15,0.75 Z"/>' +
-    '<rect x="-0.22" y="0.15" width="0.44" height="0.6"/>' +
-    '<rect x="-0.75" y="0.15" width="0.28" height="0.28" opacity="0.55"/>',
-  hall:
-    '<path d="M-1.55,0.8 L-1.55,0 L0,-1.05 L1.55,0 L1.55,0.8 Z"/>' +
-    '<rect x="-0.25" y="0.1" width="0.5" height="0.7"/>' +
-    '<rect x="-1.05" y="0.12" width="0.3" height="0.3" opacity="0.55"/>' +
-    '<rect x="0.75" y="0.12" width="0.3" height="0.3" opacity="0.55"/>',
-  keep:
-    '<path d="M-1.2,0.85 L-1.2,-0.15 L-0.85,-0.15 L-0.85,-0.55 L-0.35,-0.55 L-0.35,-0.15 L0.35,-0.15 L0.35,-0.55 L0.85,-0.55 L0.85,-0.15 L1.2,-0.15 L1.2,0.85 Z"/>' +
-    '<rect x="-0.22" y="0.15" width="0.44" height="0.7"/>',
-  palace:
-    '<path d="M-1.9,0.9 L-1.9,0.05 L-1.2,-0.85 L-0.5,0.05 L-0.5,-0.35 L0.5,-0.35 L0.5,0.05 L1.2,-0.85 L1.9,0.05 L1.9,0.9 Z"/>' +
-    '<path d="M-0.35,-0.35 L0,-1.25 L0.35,-0.35 Z"/>' +
-    '<rect x="-0.28" y="0.15" width="0.56" height="0.75"/>',
+export const BURG_GLYPH_PARTS: Record<BurgGlyphTier, readonly BurgGlyphPart[]> = {
+  hut: [
+    { tag: "path", d: "M-0.9,0.7 L-0.9,0.05 L0,-0.85 L0.9,0.05 L0.9,0.7 Z" },
+    { tag: "rect", x: -0.18, y: 0.2, width: 0.36, height: 0.5 },
+  ],
+  house: [
+    { tag: "path", d: "M-1.15,0.75 L-1.15,0 L0,-1 L1.15,0 L1.15,0.75 Z" },
+    { tag: "rect", x: -0.22, y: 0.15, width: 0.44, height: 0.6 },
+    { tag: "rect", x: -0.75, y: 0.15, width: 0.28, height: 0.28, opacity: 0.55 },
+  ],
+  hall: [
+    { tag: "path", d: "M-1.55,0.8 L-1.55,0 L0,-1.05 L1.55,0 L1.55,0.8 Z" },
+    { tag: "rect", x: -0.25, y: 0.1, width: 0.5, height: 0.7 },
+    { tag: "rect", x: -1.05, y: 0.12, width: 0.3, height: 0.3, opacity: 0.55 },
+    { tag: "rect", x: 0.75, y: 0.12, width: 0.3, height: 0.3, opacity: 0.55 },
+  ],
+  keep: [
+    {
+      tag: "path",
+      d: "M-1.2,0.85 L-1.2,-0.15 L-0.85,-0.15 L-0.85,-0.55 L-0.35,-0.55 L-0.35,-0.15 L0.35,-0.15 L0.35,-0.55 L0.85,-0.55 L0.85,-0.15 L1.2,-0.15 L1.2,0.85 Z",
+    },
+    { tag: "rect", x: -0.22, y: 0.15, width: 0.44, height: 0.7 },
+  ],
+  palace: [
+    {
+      tag: "path",
+      d: "M-1.9,0.9 L-1.9,0.05 L-1.2,-0.85 L-0.5,0.05 L-0.5,-0.35 L0.5,-0.35 L0.5,0.05 L1.2,-0.85 L1.9,0.05 L1.9,0.9 Z",
+    },
+    { tag: "path", d: "M-0.35,-0.35 L0,-1.25 L0.35,-0.35 Z" },
+    { tag: "rect", x: -0.28, y: 0.15, width: 0.56, height: 0.75 },
+  ],
 };
 
 export function burgGlyphTier(
