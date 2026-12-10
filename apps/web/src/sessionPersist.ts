@@ -63,7 +63,7 @@ export function saveSession(
   }
 }
 
-/** Fill fields added after older snapshots (cultures, cultureId). */
+/** Fill fields added after older snapshots (cultures, cultureId, event body). */
 function normalizeWorld(world: World): World {
   const cultures = world.cultures ?? [];
   const cells = world.cells.map((cell) =>
@@ -71,7 +71,10 @@ function normalizeWorld(world: World): World {
       ? cell
       : { ...cell, cultureId: 0 },
   );
-  return { ...world, cultures, cells };
+  const events = world.events.map((event) =>
+    typeof event.body === "string" ? event : { ...event, body: "" },
+  );
+  return { ...world, cultures, cells, events };
 }
 
 function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {

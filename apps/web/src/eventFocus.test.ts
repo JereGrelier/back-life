@@ -61,7 +61,7 @@ describe("resolveEventFocus", () => {
       id: "1-1",
       year: 1,
       kind: "border_shift",
-      title: "Border",
+      title: "Border", body: "",
       payload: { cellId: 7, from: 2, to: 1 },
     };
     expect(resolveEventFocus(event, world, 1)).toEqual({
@@ -77,7 +77,7 @@ describe("resolveEventFocus", () => {
       id: "1-2",
       year: 1,
       kind: "boom",
-      title: "Boom",
+      title: "Boom", body: "",
       payload: { stateId: 1 },
     };
     expect(resolveEventFocus(event, world, 2)).toEqual({
@@ -93,7 +93,7 @@ describe("resolveEventFocus", () => {
       id: "1-3",
       year: 1,
       kind: "famine",
-      title: "Famine",
+      title: "Famine", body: "",
       payload: {},
     };
     expect(resolveEventFocus(event, world, 3)).toBeNull();

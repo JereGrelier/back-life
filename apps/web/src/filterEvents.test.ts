@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { filterEvents } from "./filterEvents";
 
 const events: SimEvent[] = [
-  { id: "1", year: 1, kind: "war", title: "War A", payload: { attacker: 1, defender: 2 } },
-  { id: "2", year: 2, kind: "boom", title: "Boom 1", payload: { stateId: 1 } },
-  { id: "3", year: 3, kind: "info", title: "Info 2", payload: { stateId: 2 } },
-  { id: "4", year: 4, kind: "war", title: "War B", payload: { attacker: 2, defender: 1 } },
+  { id: "1", year: 1, kind: "war", title: "War A", body: "", payload: { attacker: 1, defender: 2 } },
+  { id: "2", year: 2, kind: "boom", title: "Boom 1", body: "", payload: { stateId: 1 } },
+  { id: "3", year: 3, kind: "info", title: "Info 2", body: "", payload: { stateId: 2 } },
+  { id: "4", year: 4, kind: "war", title: "War B", body: "", payload: { attacker: 2, defender: 1 } },
 ];
 
 const world: World = {

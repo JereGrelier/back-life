@@ -41,6 +41,7 @@ export function InspectPanel({
                     An {event.year} · {event.kind}
                   </div>
                   <div className="title">{event.title}</div>
+                  {event.body ? <div className="body">{event.body}</div> : null}
                 </button>
               </li>
             ))}

@@ -63,6 +63,9 @@ export function EventJournal({
                     An {event.year} · {event.kind}
                   </div>
                   <div className="title">{event.title}</div>
+                  {selected && event.body ? (
+                    <div className="body">{event.body}</div>
+                  ) : null}
                 </button>
               </li>
             );

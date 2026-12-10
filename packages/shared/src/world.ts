@@ -67,6 +67,8 @@ export interface SimEvent {
   readonly year: number;
   readonly kind: EventKind;
   readonly title: string;
+  /** Procedural multi-sentence chronicle (templates, not LLM). */
+  readonly body: string;
   readonly payload: Readonly<Record<string, number | string | boolean>>;
 }
 

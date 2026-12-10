@@ -83,4 +83,13 @@ describe("tick", () => {
     const result = runYears(createSyntheticWorld("plague"), 200, "plague-hunt");
     expect(result.events.some((e) => e.kind === "plague")).toBe(true);
   });
+
+  it("attaches procedural bodies to events", () => {
+    const result = runYears(createSyntheticWorld("bodies"), 40, "bodies");
+    expect(result.events.length).toBeGreaterThan(0);
+    for (const event of result.events) {
+      expect(event.body.trim().length).toBeGreaterThan(20);
+      expect(event.title.trim().length).toBeGreaterThan(0);
+    }
+  });
 });

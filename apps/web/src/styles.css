@@ -390,6 +390,14 @@ button.primary {
   color: var(--ink);
 }
 
+.journal .body,
+.burg-inspect-events .body {
+  margin-top: 0.35rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+  line-height: 1.35;
+}
+
 .empty,
 .error {
   padding: 1rem;

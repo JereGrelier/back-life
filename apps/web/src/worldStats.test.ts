@@ -31,9 +31,9 @@ const world: World = {
     { id: 1, name: "S", color: "#a00", capitalBurgId: 1, wealth: 42.4, expansionism: 1 },
   ],
   events: [
-    { id: "1", year: 2, kind: "war", title: "old", payload: {} },
-    { id: "2", year: 3, kind: "info", title: "now", payload: {} },
-    { id: "3", year: 3, kind: "war", title: "now war", payload: {} },
+    { id: "1", year: 2, kind: "war", title: "old", body: "", payload: {} },
+    { id: "2", year: 3, kind: "info", title: "now", body: "", payload: {} },
+    { id: "3", year: 3, kind: "war", title: "now war", body: "", payload: {} },
   ],
   mapSvg: null,
   cultures: [],

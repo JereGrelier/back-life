@@ -322,6 +322,9 @@ export function App() {
         cells: data.cells.map((c) =>
           typeof c.cultureId === "number" ? c : { ...c, cultureId: 0 },
         ),
+        events: data.events.map((e) =>
+          typeof e.body === "string" ? e : { ...e, body: "" },
+        ),
       };
       // Restore state as-is; RNG reseeded — future timeline may diverge from original run.
       rngRef.current = createRng(normalized.meta.seed);
