@@ -39,7 +39,7 @@ export function spawnCohort(
     const cultureId = cell?.cultureId ?? 0;
     const culture =
       cultureId > 0 ? world.cultures.find((c) => c.id === cultureId) : undefined;
-    const name = pickPersonName(rng, culture, usedNames);
+    const name = pickPersonName(rng, culture, usedNames, burg.name);
     usedNames.add(name);
 
     agents.push({

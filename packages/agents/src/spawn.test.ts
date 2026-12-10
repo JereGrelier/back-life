@@ -24,4 +24,11 @@ describe("spawnCohort", () => {
     const b = spawnCohort(world, createRng("same"), { count: 8 });
     expect(a).toEqual(b);
   });
+
+  it("diverges names when the spawn seed changes", () => {
+    const world = createSyntheticWorld("map");
+    const a = spawnCohort(world, createRng("poc-seed|Terra"), { count: 8 });
+    const b = spawnCohort(world, createRng("other-seed|Foka"), { count: 8 });
+    expect(a.map((p) => p.name)).not.toEqual(b.map((p) => p.name));
+  });
 });

@@ -74,6 +74,9 @@ export function LifePanel({
               className="life-stop"
               onClick={() => onSelectBurg(stop.burgId)}
             >
+              <span className="life-stop-index" aria-hidden>
+                {index + 1}
+              </span>
               <span className="life-stop-year">An {stop.year}</span>
               <span className="life-stop-name">{stop.burgName}</span>
               <span className="life-stop-kind">{stopLabel(stop.kind)}</span>

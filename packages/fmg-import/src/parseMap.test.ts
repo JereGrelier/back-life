@@ -81,4 +81,11 @@ describe("parseMap", () => {
     expect(world.meta.mapName).toBe("JsonLand");
     expect(world.meta.populationRate).toBe(500);
   });
+
+  it("defaults meta.seed from FMG map seed + map name", () => {
+    const raw = readFileSync(fixturePath, "utf8");
+    const world = parseMap(raw);
+    expect(world.meta.mapSeed).toBe("poc-seed");
+    expect(world.meta.seed).toBe("poc-seed|Sampleland");
+  });
 });

@@ -20,9 +20,17 @@ import {
   type WorldDeltaState,
 } from "./worldDelta";
 
+export interface ItineraryStopMarker {
+  readonly x: number;
+  readonly y: number;
+  readonly index: number;
+  readonly label: string;
+  readonly year: number;
+}
+
 export interface ItineraryOverlay {
   readonly points: readonly PathPoint[];
-  readonly stops: readonly { readonly x: number; readonly y: number }[];
+  readonly stops: readonly ItineraryStopMarker[];
 }
 
 interface PendingDelta {
@@ -259,7 +267,10 @@ function FmgSvgFrame({
     if (!ready) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
-    if (itinerary && itinerary.points.length > 0) {
+    if (
+      itinerary &&
+      (itinerary.points.length > 0 || itinerary.stops.length > 0)
+    ) {
       win.postMessage(
         {
           type: "back-life-itinerary",
@@ -436,17 +447,59 @@ function CellFallbackMap({
             strokeLinejoin="round"
           />
         ) : null}
-        {itinerary?.stops.map((stop, i) => (
-          <circle
-            key={`stop-${i}`}
-            cx={stop.x}
-            cy={stop.y}
-            r={i === itinerary.stops.length - 1 ? 5.5 : 4}
-            fill={i === itinerary.stops.length - 1 ? "#2f5f6a" : "#fff8f0"}
-            stroke="#2f5f6a"
-            strokeWidth={1.5}
-          />
-        ))}
+        {itinerary?.stops.map((stop, i, arr) => {
+          const prev = i > 0 ? arr[i - 1] : null;
+          const isCurrent = i === arr.length - 1;
+          const angle =
+            prev != null
+              ? (Math.atan2(stop.y - prev.y, stop.x - prev.x) * 180) / Math.PI
+              : 0;
+          return (
+            <g key={`stop-${stop.index}-${i}`}>
+              {prev != null && Math.hypot(stop.x - prev.x, stop.y - prev.y) >= 12 ? (
+                <path
+                  d="M -5,-3.5 L 5,0 L -5,3.5 Z"
+                  fill="#2f5f6a"
+                  stroke="#f5f0e6"
+                  strokeWidth={0.8}
+                  transform={`translate(${(prev.x + stop.x) / 2}, ${(prev.y + stop.y) / 2}) rotate(${angle})`}
+                />
+              ) : null}
+              <circle
+                cx={stop.x}
+                cy={stop.y}
+                r={i === 0 || isCurrent ? 8 : 7}
+                fill={isCurrent ? "#2f5f6a" : "#fff8f0"}
+                stroke="#2f5f6a"
+                strokeWidth={1.6}
+              />
+              <text
+                x={stop.x}
+                y={stop.y + 0.5}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={9}
+                fontWeight={700}
+                fill={isCurrent ? "#f5f0e6" : "#2f5f6a"}
+              >
+                {stop.index}
+              </text>
+              <text
+                x={stop.x}
+                y={stop.y - 12}
+                textAnchor="middle"
+                fontSize={9}
+                fill="#1c1914"
+                stroke="#f5f0e6"
+                strokeWidth={3}
+                paintOrder="stroke"
+              >
+                {stop.index}. {stop.label}
+                {Number.isFinite(stop.year) ? ` · an ${stop.year}` : ""}
+              </text>
+            </g>
+          );
+        })}
         {focus ? (
           <g transform={`translate(${focus.x}, ${focus.y})`}>
             <circle r={18} fill="none" stroke="#f0c24b" strokeWidth={3} />

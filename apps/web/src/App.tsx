@@ -303,7 +303,7 @@ export function App() {
   const loadRaw = useCallback(
     (raw: string, label: string) => {
       try {
-        const parsed = parseMap(raw, { seed: "back-life" });
+        const parsed = parseMap(raw);
         bootWorld(parsed);
       } catch (err) {
         setError(
@@ -490,12 +490,18 @@ export function App() {
 
   const itinerary = useMemo(() => {
     if (!life || !world) return null;
-    const stops = life.stops
-      .map((stop) => {
-        const burg = world.burgs.find((b) => b.id === stop.burgId);
-        return burg ? { x: burg.x, y: burg.y } : null;
-      })
-      .filter((s): s is { x: number; y: number } => s != null);
+    const stops = life.stops.flatMap((stop) => {
+      const burg = world.burgs.find((b) => b.id === stop.burgId);
+      if (!burg) return [];
+      return [
+        {
+          x: burg.x,
+          y: burg.y,
+          label: stop.burgName,
+          year: stop.year,
+        },
+      ];
+    }).map((stop, index) => ({ ...stop, index: index + 1 }));
     return { points: life.path, stops };
   }, [life, world]);
 

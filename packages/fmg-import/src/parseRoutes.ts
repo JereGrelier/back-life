@@ -1,5 +1,7 @@
 import type { CellRoutes, Route, RoutePoint } from "@back-life/shared";
 
+const ROUTE_GROUPS = new Set(["roads", "trails", "searoutes"]);
+
 export interface ParsedRoutes {
   readonly routes: readonly Route[];
   readonly cellRoutes: CellRoutes;
@@ -9,6 +11,7 @@ export interface ParsedRoutes {
 export function parseRoutesFromLines(lines: readonly string[]): ParsedRoutes {
   let routes: Route[] = [];
   let cellRoutes: CellRoutes = {};
+  let cellRouteSize = 0;
 
   for (const line of lines) {
     const trimmed = line.trim();
@@ -19,10 +22,24 @@ export function parseRoutesFromLines(lines: readonly string[]): ParsedRoutes {
     } catch {
       continue;
     }
-    if (looksLikeRoutesArray(parsed) && (parsed as unknown[]).length >= routes.length) {
-      routes = normalizeRoutes(parsed as unknown[]);
-    } else if (looksLikeCellRoutes(parsed)) {
-      cellRoutes = normalizeCellRoutes(parsed as Record<string, unknown>);
+
+    if (looksLikeRoutesArray(parsed)) {
+      const next = normalizeRoutes(parsed as unknown[]);
+      // Prefer pack.routes (roads/trails/searoutes) over longer non-route point arrays.
+      if (routeScore(next) > routeScore(routes)) {
+        routes = next;
+      }
+      continue;
+    }
+
+    if (looksLikeCellRoutes(parsed)) {
+      const next = normalizeCellRoutes(parsed as Record<string, unknown>);
+      const size = Object.keys(next).length;
+      // Later false positives (style maps, etc.) must not wipe a good graph.
+      if (size > cellRouteSize) {
+        cellRoutes = next;
+        cellRouteSize = size;
+      }
     }
   }
 
@@ -31,31 +48,46 @@ export function parseRoutesFromLines(lines: readonly string[]): ParsedRoutes {
 
 function looksLikeRoutesArray(value: unknown): boolean {
   if (!Array.isArray(value) || value.length === 0) return false;
-  let hits = 0;
   for (const entry of value) {
     if (!entry || typeof entry !== "object") continue;
-    const obj = entry as { i?: unknown; points?: unknown };
-    if (typeof obj.i === "number" && Array.isArray(obj.points)) hits += 1;
-    if (hits >= 1) return true;
+    const obj = entry as { i?: unknown; points?: unknown; group?: unknown };
+    if (typeof obj.i !== "number" || !Array.isArray(obj.points) || obj.points.length === 0) {
+      continue;
+    }
+    // Require an FMG route group — excludes glaciers / other point polylines.
+    if (typeof obj.group === "string" && ROUTE_GROUPS.has(obj.group)) {
+      return true;
+    }
   }
   return false;
+}
+
+function routeScore(routes: readonly Route[]): number {
+  const grouped = routes.filter((r) => ROUTE_GROUPS.has(r.group)).length;
+  return grouped * 1_000_000 + routes.length;
 }
 
 function looksLikeCellRoutes(value: unknown): boolean {
   if (!value || typeof value !== "object" || Array.isArray(value)) return false;
   const entries = Object.entries(value as Record<string, unknown>);
-  if (entries.length === 0) return false;
+  if (entries.length < 2) return false;
+
   let checked = 0;
-  for (const [, neighbors] of entries) {
+  for (const [cellKey, neighbors] of entries) {
+    if (!/^\d+$/.test(cellKey)) return false;
     if (!neighbors || typeof neighbors !== "object" || Array.isArray(neighbors)) {
       return false;
     }
+    const neighborEntries = Object.entries(neighbors as Record<string, unknown>);
+    if (neighborEntries.length === 0) continue;
+    for (const [nKey, routeId] of neighborEntries) {
+      if (!/^\d+$/.test(nKey)) return false;
+      if (typeof routeId !== "number" || !Number.isFinite(routeId)) return false;
+    }
     checked += 1;
     if (checked >= 2) return true;
-    const vals = Object.values(neighbors as Record<string, unknown>);
-    if (vals.length > 0 && vals.every((v) => typeof v === "number")) return true;
   }
-  return checked > 0;
+  return false;
 }
 
 function normalizeRoutes(raw: unknown[]): Route[] {
@@ -69,11 +101,15 @@ function normalizeRoutes(raw: unknown[]): Route[] {
       points?: unknown[];
     };
     if (typeof obj.i !== "number") continue;
+    const group =
+      typeof obj.group === "string" && obj.group ? obj.group : "roads";
+    // Skip non-route point arrays (glaciers, etc.) when group is explicit and alien.
+    if (obj.group != null && !ROUTE_GROUPS.has(group)) continue;
     const points = normalizePoints(obj.points ?? []);
     if (points.length === 0) continue;
     out.push({
       id: obj.i,
-      group: typeof obj.group === "string" && obj.group ? obj.group : "roads",
+      group,
       name: typeof obj.name === "string" ? obj.name : "",
       points,
     });

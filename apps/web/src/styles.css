@@ -395,7 +395,7 @@ button.primary {
 
 .life-stop {
   display: grid;
-  grid-template-columns: 3.4rem minmax(0, 1fr) auto;
+  grid-template-columns: 1.35rem 3.2rem minmax(0, 1fr) auto;
   gap: 0.35rem;
   align-items: baseline;
   width: 100%;
@@ -406,6 +406,20 @@ button.primary {
   background: transparent;
   color: inherit;
   text-align: left;
+}
+
+.life-stop-index {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  border: 1px solid #2f5f6a;
+  border-radius: 999px;
+  color: #2f5f6a;
+  font-size: 0.68rem;
+  font-weight: 700;
+  line-height: 1;
 }
 
 .life-stop:hover {
