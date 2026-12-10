@@ -1,3 +1,5 @@
+import { FMG_DISPLAY_CSS } from "./fmgDisplayCss";
+
 /** Build a standalone HTML document that pan/zooms an FMG SVG + live overlay. */
 export function buildFmgViewerHtml(mapSvg: string, title: string): string {
   return `<!DOCTYPE html>
@@ -11,7 +13,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       margin: 0;
       height: 100%;
       overflow: hidden;
-      background: #1b2838;
+      /* Match FMG oceanBase default so letterboxing blends in. */
+      background: #466eab;
       font-family: Georgia, serif;
       color: #f3efe6;
     }
@@ -52,32 +55,19 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       max-width: none;
       background: transparent;
     }
-    #landmass {
-      fill: #c5d7e4 !important;
-      opacity: 0.92;
-    }
-    #statesBody {
-      opacity: 0.62 !important;
-    }
-    /* Conquest markers only — not a full cell lattice. */
-    #backlife-overlay .own {
-      opacity: 0.55;
-      stroke: #1c1914;
-      stroke-width: 1;
-    }
-    #labels text,
-    #burgLabels text,
-    g[data-layer="labels"] text {
-      paint-order: stroke fill;
-      stroke: #16120e;
-      stroke-width: 0.32em;
-      stroke-linejoin: round;
-      stroke-opacity: 0.9;
-    }
+    /* FMG layer masks / fill-rules (not embedded in the .map SVG). */
+    ${FMG_DISPLAY_CSS}
+
     #backlife-overlay,
     #backlife-focus,
     #backlife-flash {
       pointer-events: none;
+    }
+    #backlife-overlay .own {
+      opacity: 0.72;
+      stroke: #1c1914;
+      stroke-width: 1.4;
+      stroke-dasharray: 3 2;
     }
     #backlife-overlay .burg {
       stroke: #1c1914;
@@ -105,7 +95,7 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
 </head>
 <body>
   <div id="bar">
-    <span>Molette : zoom · Glisser : pan · Overlay sim live</span>
+    <span>Molette : zoom · Glisser : pan · Carte FMG</span>
     <button type="button" id="reset">Reset vue</button>
   </div>
   <div id="vp"><div id="stage">${mapSvg}</div></div>
@@ -287,17 +277,18 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       const c = document.createElementNS(NS, "circle");
       c.setAttribute("cx", String(x));
       c.setAttribute("cy", String(y));
-      c.setAttribute("r", "12");
-      c.setAttribute("fill", "none");
+      c.setAttribute("r", "14");
+      c.setAttribute("fill", color);
+      c.setAttribute("fill-opacity", "0.35");
       c.setAttribute("stroke", color);
       c.setAttribute("stroke-width", "3");
       flashLayer.appendChild(c);
       const anim = c.animate(
         [
-          { r: 10, opacity: 0.85 },
-          { r: 36, opacity: 0 }
+          { r: 12, opacity: 0.95, fillOpacity: 0.45 },
+          { r: 48, opacity: 0, fillOpacity: 0 }
         ],
-        { duration: 850, easing: "ease-out" }
+        { duration: 1200, easing: "ease-out" }
       );
       anim.onfinish = function () { c.remove(); };
     }

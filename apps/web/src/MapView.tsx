@@ -98,7 +98,9 @@ function FmgSvgFrame({
 
   const enqueueWorldDelta = (nextWorld: World) => {
     const { message, next } = buildWorldDelta(nextWorld, deltaStateRef.current, {
-      ownershipMode: "changes",
+      // FMG SVG stays the base map; show only cells that drifted from baseline.
+      ownershipMode: "drift",
+      includeBurgs: false,
     });
     deltaStateRef.current = next;
     const existing = pendingDeltaRef.current;

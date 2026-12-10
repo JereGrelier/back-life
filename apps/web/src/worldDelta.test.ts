@@ -129,6 +129,53 @@ describe("buildWorldDelta", () => {
     expect(next.ownershipByCell.get(1)).toBe(1);
   });
 
+  it("sends no ownership or burgs in FMG-native mode", () => {
+    const { message } = buildWorldDelta(world, emptyWorldDeltaState(), {
+      ownershipMode: "none",
+      includeBurgs: false,
+    });
+    expect(message.ownership).toEqual([]);
+    expect(message.burgs).toEqual([]);
+  });
+
+  it("keeps drifted cells vs baseline across ticks", () => {
+    const first = buildWorldDelta(world, emptyWorldDeltaState(), {
+      ownershipMode: "drift",
+      includeBurgs: false,
+    });
+    expect(first.message.ownership).toEqual([]);
+    expect(first.next.baselineByCell.get(2)).toBe(2);
+
+    const conquered: World = {
+      ...world,
+      meta: { ...world.meta, year: 2 },
+      cells: world.cells.map((c) =>
+        c.id === 2 ? { ...c, stateId: 1 } : c,
+      ),
+      events: [],
+    };
+    const mid = buildWorldDelta(conquered, first.next, {
+      ownershipMode: "drift",
+      includeBurgs: false,
+    });
+    expect(mid.message.ownership).toEqual([
+      { id: 2, x: 40, y: 40, stateId: 1, color: "#f00" },
+    ]);
+
+    const quiet: World = {
+      ...conquered,
+      meta: { ...conquered.meta, year: 3 },
+      events: [],
+    };
+    const later = buildWorldDelta(quiet, mid.next, {
+      ownershipMode: "drift",
+      includeBurgs: false,
+    });
+    expect(later.message.ownership).toEqual([
+      { id: 2, x: 40, y: 40, stateId: 1, color: "#f00" },
+    ]);
+  });
+
   it("diffs only changed ownership cells", () => {
     const first = buildWorldDelta(world, emptyWorldDeltaState(), {
       ownershipMode: "changes",

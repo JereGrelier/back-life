@@ -3,8 +3,13 @@ import { resolveEventFocus } from "./eventFocus";
 
 export type FlashKind = "war" | "border_shift" | "boom" | "decline";
 
-/** full = paint every owned cell (fallback map). changes = conquest diffs only (FMG overlay). */
-export type OwnershipPaintMode = "full" | "changes";
+/**
+ * full = every owned cell (fallback map).
+ * changes = this tick's conquests only (ephemeral).
+ * drift = cells that differ from import/reset baseline (persistent sim deltas).
+ * none = no ownership dots.
+ */
+export type OwnershipPaintMode = "full" | "changes" | "drift" | "none";
 
 export interface OwnershipDot {
   readonly id: number;
@@ -41,12 +46,16 @@ export interface WorldDeltaMessage {
 
 export interface WorldDeltaState {
   readonly ownershipByCell: ReadonlyMap<number, number>;
+  /** Snapshot at import / Reset — used by `drift` mode. */
+  readonly baselineByCell: ReadonlyMap<number, number>;
   readonly lastEventCount: number;
   readonly lastYear: number;
 }
 
 export interface BuildWorldDeltaOptions {
   readonly ownershipMode?: OwnershipPaintMode;
+  /** When false, skip burg overlay (FMG SVG already has burgIcons). Default true. */
+  readonly includeBurgs?: boolean;
 }
 
 const FLASH_KINDS = new Set<EventKind>([
@@ -74,6 +83,7 @@ export function burgOverlayRadius(population: number, capital: boolean): number 
 export function emptyWorldDeltaState(): WorldDeltaState {
   return {
     ownershipByCell: new Map(),
+    baselineByCell: new Map(),
     lastEventCount: 0,
     lastYear: -1,
   };
@@ -85,6 +95,7 @@ export function buildWorldDelta(
   options: BuildWorldDeltaOptions = {},
 ): { message: WorldDeltaMessage; next: WorldDeltaState } {
   const ownershipMode = options.ownershipMode ?? "full";
+  const includeBurgs = options.includeBurgs !== false;
   const stateColor = new Map(world.states.map((s) => [s.id, s.color]));
   const cellRadius = cellOverlayRadius(
     world.meta.graphWidth,
@@ -126,8 +137,40 @@ export function buildWorldDelta(
   let ownership: readonly OwnershipDot[];
   let ownershipFull: boolean;
 
-  if (ownershipMode === "changes") {
-    // FMG SVG already draws states — only this tick's conquests (replace, no lattice).
+  if (ownershipMode === "none") {
+    ownershipFull = true;
+    ownership = [];
+  } else if (ownershipMode === "drift") {
+    // Persistent dots only where sim ownership diverged from baseline.
+    ownershipFull = true;
+    if (reset) {
+      ownership = [];
+    } else {
+      const drifted: OwnershipDot[] = [];
+      for (const cell of world.cells) {
+        const base = prev.baselineByCell.get(cell.id) ?? 0;
+        if (cell.stateId === base) continue;
+        if (cell.stateId <= 0) {
+          drifted.push({
+            id: cell.id,
+            x: cell.x,
+            y: cell.y,
+            stateId: 0,
+            color: "transparent",
+          });
+        } else {
+          drifted.push({
+            id: cell.id,
+            x: cell.x,
+            y: cell.y,
+            stateId: cell.stateId,
+            color: stateColor.get(cell.stateId) ?? "#888",
+          });
+        }
+      }
+      ownership = drifted;
+    }
+  } else if (ownershipMode === "changes") {
     ownershipFull = true;
     ownership = reset ? [] : changed;
   } else if (reset) {
@@ -146,14 +189,16 @@ export function buildWorldDelta(
     ownership = changed;
   }
 
-  const burgs: BurgDot[] = world.burgs.map((b) => ({
-    id: b.id,
-    x: b.x,
-    y: b.y,
-    r: burgOverlayRadius(b.population, b.capital),
-    color: stateColor.get(b.stateId) ?? "#666",
-    capital: b.capital,
-  }));
+  const burgs: BurgDot[] = includeBurgs
+    ? world.burgs.map((b) => ({
+        id: b.id,
+        x: b.x,
+        y: b.y,
+        r: burgOverlayRadius(b.population, b.capital),
+        color: stateColor.get(b.stateId) ?? "#666",
+        capital: b.capital,
+      }))
+    : [];
 
   const newEvents =
     world.meta.year !== prev.lastYear
@@ -176,6 +221,7 @@ export function buildWorldDelta(
     message,
     next: {
       ownershipByCell: nextOwnership,
+      baselineByCell: reset ? nextOwnership : prev.baselineByCell,
       lastEventCount: world.events.length,
       lastYear: world.meta.year,
     },
