@@ -3,6 +3,7 @@ import type { Burg } from "@back-life/shared";
 import { readSettlementCache, writeSettlementCache } from "./cache";
 import { requestSettlementGeneration } from "./generateClient";
 import { mapBurgToSettlement, SETTLEMENT_THEME } from "./mapInput";
+import { SettlementViewport } from "./SettlementViewport";
 
 interface BurgSettlementPreviewProps {
   readonly burg: Burg;
@@ -103,11 +104,7 @@ export function BurgSettlementPreview({
       {state.status === "ready" ? (
         <>
           {state.note ? <p className="meta">{state.note}</p> : null}
-          <div
-            className="burg-settlement-preview"
-            // SettleMaker SVG is generated locally; not user HTML.
-            dangerouslySetInnerHTML={{ __html: state.svg }}
-          />
+          <SettlementViewport svg={state.svg} resetKey={flagKey} />
         </>
       ) : null}
     </div>
