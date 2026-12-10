@@ -58,6 +58,19 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 - **B (fait)** : glyphs simples (hut → house → hall → keep → palace)
 - **C (futur)** : sprites / silhouettes 2.5D de bâtiments — hors scope POC
 
+## Fiche burg (MVP P1)
+
+Overlay existant (`InspectPanel`) : stats, habitabilité cellule hôte, **vies présentes** (cohorte à `burgId`) → Vue Vie.
+
+Hors scope volontaire (ne pas démarrer sans géométrie / besoin produit clair) :
+
+| ID | Sujet | Stance | Condition de réouverture |
+|----|--------|--------|--------------------------|
+| B1 | Plan schématique / mesh rues-lots (import Watabou / FMG city) | No POC | Besoin d’échelle intra-burg + pipeline géométrie dédié |
+| B2 | Écran / route dédiée « détail burg » (hors overlay carte) | No | Overlay saturé **et** contenu qui ne tient plus en fiche |
+| B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | Go mince | Follow burg utile mais journal seul insuffisant |
+| B4 | Sprites 2.5D bâtiments (= C ci-dessus) | Futur | Après A/B ; pas bloquant vies |
+
 ## Évolutions différées (post-P1)
 
 Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir seulement si le feed P1 sature.
@@ -71,4 +84,4 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue turn-based (UI) | No produit | Pivot Sims — hors contrat observer |
 
-Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4**.
+Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B1/B2 restent No sans nouveau signal).

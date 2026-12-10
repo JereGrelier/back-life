@@ -5,6 +5,13 @@ export type InspectSelection =
   | { readonly kind: "state"; readonly id: number }
   | { readonly kind: "person"; readonly id: number };
 
+export interface BurgResidentDisplay {
+  readonly id: number;
+  readonly name: string;
+  readonly age: number;
+  readonly agendaLabel: string;
+}
+
 export interface BurgInspectData {
   readonly kind: "burg";
   readonly burg: Burg;
@@ -12,6 +19,10 @@ export interface BurgInspectData {
   readonly cultureName: string | null;
   readonly populationDisplay: string;
   readonly wealthDisplay: string;
+  /** Host-cell habitability (FMG), or null if cell missing. */
+  readonly habitabilityDisplay: string | null;
+  /** Cohort members currently at this burg (not macro population). */
+  readonly residents: readonly BurgResidentDisplay[];
   readonly events: readonly SimEvent[];
 }
 
@@ -98,7 +109,11 @@ export function eventsRelatedToBurg(
   return out;
 }
 
-export function buildBurgInspect(world: World, burgId: number): BurgInspectData | null {
+export function buildBurgInspect(
+  world: World,
+  burgId: number,
+  agents: readonly Person[] = [],
+): BurgInspectData | null {
   const burg = world.burgs.find((b) => b.id === burgId);
   if (!burg) return null;
   const state = world.states.find((s) => s.id === burg.stateId) ?? null;
@@ -114,6 +129,16 @@ export function buildBurgInspect(world: World, burgId: number): BurgInspectData 
     cultureName: culture?.name ?? null,
     populationDisplay: formatPopulation(burg.population, world.meta.populationRate),
     wealthDisplay: `¤${Math.round(burg.wealth)}`,
+    habitabilityDisplay:
+      cell && Number.isFinite(cell.habitability) ? String(Math.round(cell.habitability)) : null,
+    residents: agents
+      .filter((a) => a.burgId === burg.id)
+      .map((a) => ({
+        id: a.id,
+        name: a.name,
+        age: a.age,
+        agendaLabel: agendaLabel(a.agenda),
+      })),
     events: eventsRelatedToBurg(world.events, burg),
   };
 }
@@ -190,7 +215,7 @@ export function buildInspect(
   selection: InspectSelection,
   agents: readonly Person[] = [],
 ): InspectData | null {
-  if (selection.kind === "burg") return buildBurgInspect(world, selection.id);
+  if (selection.kind === "burg") return buildBurgInspect(world, selection.id, agents);
   if (selection.kind === "state") return buildStateInspect(world, selection.id);
   const person = agents.find((a) => a.id === selection.id);
   return person ? buildPersonInspect(world, person, agents) : null;

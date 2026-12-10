@@ -1,7 +1,8 @@
-import type { SimEvent, World } from "@back-life/shared";
+import type { Person, SimEvent, World } from "@back-life/shared";
 import { describe, expect, it } from "vitest";
 import {
   buildBurgInspect,
+  buildInspect,
   buildStateInspect,
   eventsRelatedToBurg,
   findNearestBurg,
@@ -124,6 +125,39 @@ describe("eventsRelatedToBurg", () => {
   });
 });
 
+const agents: readonly Person[] = [
+  {
+    id: 10,
+    name: "Ada",
+    burgId: 1,
+    age: 32,
+    cultureId: 0,
+    needs: { food: 0.8, safety: 0.7, belonging: 0.5, status: 0.4 },
+    agenda: "work",
+    ties: [],
+  },
+  {
+    id: 11,
+    name: "Bo",
+    burgId: 2,
+    age: 20,
+    cultureId: 0,
+    needs: { food: 0.5, safety: 0.5, belonging: 0.5, status: 0.5 },
+    agenda: "stay",
+    ties: [],
+  },
+  {
+    id: 12,
+    name: "Cid",
+    burgId: 1,
+    age: 41,
+    cultureId: 0,
+    needs: { food: 0.3, safety: 0.2, belonging: 0.6, status: 0.1 },
+    agenda: "flee",
+    ties: [],
+  },
+];
+
 describe("buildBurgInspect", () => {
   it("assembles burg panel fields", () => {
     const data = buildBurgInspect(world, 1);
@@ -133,6 +167,26 @@ describe("buildBurgInspect", () => {
     expect(data?.cultureName).toBeNull();
     expect(data?.populationDisplay.replace(/\s/g, "")).toBe("19500");
     expect(data?.events).toHaveLength(2);
+    expect(data?.habitabilityDisplay).toBe("50");
+    expect(data?.residents).toEqual([]);
+  });
+
+  it("lists cohort residents at the burg with agenda labels", () => {
+    const data = buildBurgInspect(world, 1, agents);
+    expect(data?.residents.map((r) => r.id)).toEqual([10, 12]);
+    expect(data?.residents).toEqual([
+      { id: 10, name: "Ada", age: 32, agendaLabel: "Travailler" },
+      { id: 12, name: "Cid", age: 41, agendaLabel: "Fuir" },
+    ]);
+  });
+});
+
+describe("buildInspect burg", () => {
+  it("passes agents into burg inspect", () => {
+    const data = buildInspect(world, { kind: "burg", id: 1 }, agents);
+    expect(data?.kind).toBe("burg");
+    if (data?.kind !== "burg") return;
+    expect(data.residents).toHaveLength(2);
   });
 });
 

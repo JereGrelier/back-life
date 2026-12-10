@@ -37,6 +37,7 @@ export function InspectPanel({
           data={data}
           onClose={onClose}
           onSelectState={onSelectState}
+          onSelectPerson={onSelectPerson}
           onFollow={onFollow}
           following={following}
         />
@@ -81,16 +82,26 @@ function BurgBody({
   data,
   onClose,
   onSelectState,
+  onSelectPerson,
   onFollow,
   following,
 }: {
   data: Extract<InspectData, { kind: "burg" }>;
   onClose: () => void;
   onSelectState?: (stateId: number) => void;
+  onSelectPerson?: (personId: number) => void;
   onFollow?: () => void;
   following: boolean;
 }) {
-  const { burg, state, cultureName, populationDisplay, wealthDisplay } = data;
+  const {
+    burg,
+    state,
+    cultureName,
+    populationDisplay,
+    wealthDisplay,
+    habitabilityDisplay,
+    residents,
+  } = data;
   return (
     <>
       <div className="burg-inspect-header">
@@ -148,7 +159,40 @@ function BurgBody({
             <dd>{cultureName}</dd>
           </div>
         ) : null}
+        {habitabilityDisplay ? (
+          <div>
+            <dt>Habitabilité</dt>
+            <dd>{habitabilityDisplay}</dd>
+          </div>
+        ) : null}
       </dl>
+      <div className="burg-inspect-events">
+        <h3>Vies présentes</h3>
+        {residents.length === 0 ? (
+          <p className="empty">Aucune vie de la cohorte ici.</p>
+        ) : (
+          <ul className="tie-list">
+            {residents.map((resident) => (
+              <li key={resident.id}>
+                {onSelectPerson ? (
+                  <button
+                    type="button"
+                    className="inspect-link"
+                    onClick={() => onSelectPerson(resident.id)}
+                  >
+                    {resident.name}
+                  </button>
+                ) : (
+                  <span>{resident.name}</span>
+                )}{" "}
+                <span className="meta">
+                  {resident.age} ans · {resident.agendaLabel}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+      </div>
     </>
   );
 }
