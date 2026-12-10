@@ -1,6 +1,10 @@
 import type { SimEvent } from "@back-life/shared";
 import { useEffect, useRef } from "react";
-import { JOURNAL_KIND_FILTERS, type KindFilter } from "./filterEvents";
+import {
+  JOURNAL_KIND_FILTERS,
+  kindFilterLabel,
+  type KindFilter,
+} from "./filterEvents";
 
 interface EventJournalProps {
   events: readonly SimEvent[];
@@ -41,7 +45,7 @@ export function EventJournal({
             aria-pressed={kindFilter === kind}
             onClick={() => onKindFilter(kind)}
           >
-            {kind === "all" ? "tous" : kind}
+            {kindFilterLabel(kind)}
           </button>
         ))}
       </div>
@@ -60,7 +64,7 @@ export function EventJournal({
                   onClick={() => onSelect(event)}
                 >
                   <div className="year">
-                    An {event.year} · {event.kind}
+                    An {event.year} · {kindFilterLabel(event.kind)}
                   </div>
                   <div className="title">{event.title}</div>
                   {selected && event.body ? (

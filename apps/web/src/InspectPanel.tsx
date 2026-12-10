@@ -1,4 +1,5 @@
 import type { SimEvent } from "@back-life/shared";
+import { kindFilterLabel } from "./filterEvents";
 import type { InspectData } from "./inspect";
 
 interface InspectPanelProps {
@@ -38,7 +39,7 @@ export function InspectPanel({
               <li key={event.id}>
                 <button type="button" className="journal-item" onClick={() => onSelectEvent(event)}>
                   <div className="year">
-                    An {event.year} · {event.kind}
+                    An {event.year} · {kindFilterLabel(event.kind)}
                   </div>
                   <div className="title">{event.title}</div>
                   {event.body ? <div className="body">{event.body}</div> : null}

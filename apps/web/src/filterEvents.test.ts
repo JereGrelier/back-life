@@ -1,6 +1,6 @@
 import type { SimEvent, World } from "@back-life/shared";
 import { describe, expect, it } from "vitest";
-import { filterEvents } from "./filterEvents";
+import { filterEvents, kindFilterLabel } from "./filterEvents";
 
 const events: SimEvent[] = [
   { id: "1", year: 1, kind: "war", title: "War A", body: "", payload: { attacker: 1, defender: 2 } },
@@ -67,5 +67,11 @@ describe("filterEvents", () => {
       world,
     });
     expect(scoped.map((e) => e.id).sort()).toEqual(["1", "4"]);
+  });
+
+  it("exposes readable French labels", () => {
+    expect(kindFilterLabel("all")).toBe("Tous");
+    expect(kindFilterLabel("border_shift")).toBe("Frontières");
+    expect(kindFilterLabel("plague")).toBe("Peste");
   });
 });

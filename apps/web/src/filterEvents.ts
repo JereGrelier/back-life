@@ -48,3 +48,20 @@ export const JOURNAL_KIND_FILTERS: readonly KindFilter[] = [
   "info",
   "plague",
 ];
+
+export const KIND_FILTER_LABELS: Record<KindFilter, string> = {
+  all: "Tous",
+  war: "Guerre",
+  peace: "Paix",
+  boom: "Prospérité",
+  decline: "Déclin",
+  famine: "Famine",
+  growth: "Croissance",
+  border_shift: "Frontières",
+  info: "Divers",
+  plague: "Peste",
+};
+
+export function kindFilterLabel(kind: KindFilter): string {
+  return KIND_FILTER_LABELS[kind] ?? kind;
+}
