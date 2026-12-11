@@ -5,7 +5,7 @@ import {
   ROSTER_SIZE,
   spawnRoster,
   syncRosterFromHot,
-  tickAgents,
+  tickAgentsYear,
 } from "@back-life/agents";
 import { parseMap } from "@back-life/fmg-import";
 import {
@@ -25,6 +25,8 @@ import type { FollowTarget } from "./follow";
 import { InspectPanel } from "./InspectPanel";
 import { resolveEventFocus, type MapFocus } from "./eventFocus";
 import { buildInspect, type InspectSelection } from "./inspect";
+import { buildBurgChronicle } from "./burgChronicle";
+import { BurgPanel } from "./BurgPanel";
 import { buildLifeChronicle } from "./lifeChronicle";
 import { LifePanel } from "./LifePanel";
 import { MapView } from "./MapView";
@@ -254,7 +256,7 @@ export function App() {
       followPersonId,
       rng: rngRef.current,
     });
-    const agentResult = tickAgents(next, prepared.hot, rngRef.current, {
+    const agentResult = tickAgentsYear(next, prepared.hot, rngRef.current, {
       roster: rosterRef.current,
     });
     next = agentResult.world;
@@ -648,11 +650,23 @@ export function App() {
         ? inspectSelection.id
         : null;
 
+  const burgChronicleId =
+    follow?.kind === "burg"
+      ? follow.id
+      : inspectSelection?.kind === "burg"
+        ? inspectSelection.id
+        : null;
+
   const life = useMemo(() => {
     if (!world || lifePersonId == null) return null;
     const person = agents.find((a) => a.id === lifePersonId);
     return person ? buildLifeChronicle(world, person, agents) : null;
   }, [world, agents, lifePersonId]);
+
+  const burgChronicle = useMemo(() => {
+    if (!world || burgChronicleId == null) return null;
+    return buildBurgChronicle(world, burgChronicleId, agents, roster);
+  }, [world, burgChronicleId, agents, roster]);
 
   const itinerary = useMemo(() => {
     if (!life || !world) return null;
@@ -907,7 +921,11 @@ export function App() {
           <SideShell
             tab={sideTab}
             onTab={setSideTab}
-            detailBadge={Boolean(life || (inspectData && inspectSelection?.kind !== "person"))}
+            detailBadge={Boolean(
+              life ||
+                burgChronicle ||
+                (inspectData && inspectSelection?.kind === "state"),
+            )}
             detail={
               life && lifePersonId != null ? (
                 <LifePanel
@@ -922,7 +940,21 @@ export function App() {
                     else setFollow(null);
                   }}
                 />
-              ) : inspectData && inspectSelection?.kind !== "person" ? (
+              ) : burgChronicle && burgChronicleId != null ? (
+                <BurgPanel
+                  chronicle={burgChronicle}
+                  following={follow?.kind === "burg" && follow.id === burgChronicleId}
+                  onSelectEvent={onSelectEvent}
+                  onSelectState={selectState}
+                  onSelectPerson={selectPerson}
+                  onToggleFollow={() => toggleFollowBurg(burgChronicleId)}
+                  onClose={() => {
+                    if (inspectSelection?.kind === "burg") clearInspect();
+                    else setFollow(null);
+                  }}
+                />
+              ) : inspectData &&
+                (inspectData.kind === "state" || inspectData.kind === "person") ? (
                 <InspectPanel
                   data={inspectData}
                   onClose={clearInspect}
@@ -932,8 +964,8 @@ export function App() {
                   onSelectPerson={selectPerson}
                   following={Boolean(followingInspect)}
                   onFollow={
-                    inspectSelection?.kind === "burg"
-                      ? () => toggleFollowBurg(inspectSelection.id)
+                    inspectData.kind === "person"
+                      ? () => toggleFollowPerson(inspectData.person.id)
                       : undefined
                   }
                 />

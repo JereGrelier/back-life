@@ -14,13 +14,20 @@ export type {
   RelationKind,
   Route,
   RoutePoint,
+  SeasonIndex,
   Seed,
   SimEvent,
   State,
   World,
   WorldMeta,
 } from "./world.js";
-export { assertWorld, JOBS, MAX_INVENTORY } from "./world.js";
+export {
+  assertWorld,
+  JOBS,
+  MAX_INVENTORY,
+  SEASON_LABELS,
+  SEASONS_PER_YEAR,
+} from "./world.js";
 export {
   pathBetweenCells,
   polylineBetweenBurgs,

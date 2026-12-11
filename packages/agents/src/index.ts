@@ -21,8 +21,18 @@ export {
   syncRosterFromHot,
 } from "./roster.js";
 export type { SpawnRosterOptions, SelectHotArgs } from "./roster.js";
-export { tickAgents, workPurseDelta } from "./tick.js";
-export type { AgentTickOptions, AgentTickResult } from "./tick.js";
+export {
+  createAgentSeasonScratch,
+  tickAgents,
+  tickAgentsYear,
+  workPurseDelta,
+} from "./tick.js";
+export type {
+  AgentSeasonScratch,
+  AgentTickOptions,
+  AgentTickResult,
+  AgentYearOptions,
+} from "./tick.js";
 export {
   narrateAgendaShift,
   narrateBirth,

@@ -36,6 +36,18 @@ export const JOBS: readonly Job[] = [
 /** Soft cap on narrative inventory slots (O1). */
 export const MAX_INVENTORY = 4;
 
+/** Agent sub-ticks per macro year (O3). Macro sim stays annual. */
+export const SEASONS_PER_YEAR = 4 as const;
+
+export type SeasonIndex = 0 | 1 | 2 | 3;
+
+export const SEASON_LABELS: readonly [string, string, string, string] = [
+  "Printemps",
+  "Été",
+  "Automne",
+  "Hiver",
+];
+
 export interface InventoryItem {
   readonly id: string;
   readonly label: string;
@@ -158,6 +170,8 @@ export interface State {
 export interface SimEvent {
   readonly id: string;
   readonly year: number;
+  /** Present on `life` events from O3 onward (0=Printemps … 3=Hiver). */
+  readonly season?: SeasonIndex;
   readonly kind: EventKind;
   readonly title: string;
   /** Procedural multi-sentence chronicle (templates, not LLM). */

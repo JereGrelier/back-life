@@ -5,6 +5,7 @@ import {
   kindFilterLabel,
   type KindFilter,
 } from "./filterEvents";
+import { eventYearLabel } from "./eventYearLabel";
 import { virtualWindow } from "./virtualWindow";
 
 const ROW_HEIGHT = 58;
@@ -99,7 +100,7 @@ export function EventJournal({
       {selected ? (
         <article className={`journal-reading kind-${selected.kind}`} aria-live="polite">
           <div className="journal-reading-meta">
-            <span>An {selected.year}</span>
+            <span>{eventYearLabel(selected)}</span>
             <span className="journal-kind-chip">{kindFilterLabel(selected.kind)}</span>
           </div>
           <h3 className="journal-reading-title">{selected.title}</h3>
@@ -137,7 +138,7 @@ export function EventJournal({
                     <span className="journal-row-rail" aria-hidden />
                     <span className="journal-row-main">
                       <span className="journal-row-meta">
-                        <span className="journal-row-year">An {event.year}</span>
+                        <span className="journal-row-year">{eventYearLabel(event)}</span>
                         <span className="journal-row-kind">{kindFilterLabel(event.kind)}</span>
                       </span>
                       <span className="journal-row-title">{event.title}</span>

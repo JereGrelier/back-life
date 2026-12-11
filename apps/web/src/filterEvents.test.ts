@@ -82,4 +82,40 @@ describe("filterEvents", () => {
     expect(kindFilterLabel("border_shift")).toBe("Frontières");
     expect(kindFilterLabel("plague")).toBe("Peste");
   });
+
+  it("scopes inspect burg with resident life like follow (B3)", () => {
+    const withLife: SimEvent[] = [
+      ...events,
+      {
+        id: "5",
+        year: 5,
+        kind: "life",
+        title: "Work",
+        body: "",
+        payload: { personId: 9, burgId: 1, flavour: "work" },
+      },
+    ];
+    const agents = [
+      {
+        id: 9,
+        name: "N",
+        burgId: 1,
+        age: 20,
+        cultureId: 0,
+        needs: { food: 0.5, safety: 0.5, belonging: 0.5, status: 0.5 },
+        agenda: "stay" as const,
+        ties: [],
+        job: "farmer" as const,
+        purse: 0,
+        inventory: [],
+      },
+    ];
+    const scoped = filterEvents(withLife, {
+      selection: { kind: "burg", id: 1 },
+      world,
+      agents,
+    });
+    expect(scoped.map((e) => e.id)).toContain("5");
+    expect(scoped.map((e) => e.id)).toContain("2");
+  });
 });

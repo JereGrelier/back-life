@@ -1,7 +1,7 @@
 import type { EventKind, Person, SimEvent, World } from "@back-life/shared";
+import { collectBurgScopedEvents } from "./burgChronicle";
 import type { FollowTarget } from "./follow";
 import {
-  eventsRelatedToBurg,
   eventsRelatedToPerson,
   eventsRelatedToState,
   type InspectSelection,
@@ -33,31 +33,14 @@ export function filterEvents(
       scoped = eventsRelatedToPerson(events, follow.id, Number.POSITIVE_INFINITY);
     } else {
       const burg = world.burgs.find((b) => b.id === follow.id);
-      if (burg) {
-        const burgEvents = eventsRelatedToBurg(events, burg, Number.POSITIVE_INFINITY);
-        const residentIds = new Set(
-          agents.filter((a) => a.burgId === burg.id).map((a) => a.id),
-        );
-        const lifeHere = events.filter(
-          (e) =>
-            e.kind === "life" &&
-            (asPositiveInt(e.payload.burgId) === burg.id ||
-              residentIds.has(asPositiveInt(e.payload.personId) ?? -1) ||
-              residentIds.has(asPositiveInt(e.payload.otherId) ?? -1)),
-        );
-        const merged = new Map<string, SimEvent>();
-        for (const e of [...burgEvents, ...lifeHere]) merged.set(e.id, e);
-        scoped = [...merged.values()].sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
-      } else {
-        scoped = [];
-      }
+      scoped = burg ? collectBurgScopedEvents(events, burg, agents) : [];
     }
   } else {
     const selection = options.selection;
     if (selection && world) {
       if (selection.kind === "burg") {
         const burg = world.burgs.find((b) => b.id === selection.id);
-        scoped = burg ? eventsRelatedToBurg(events, burg, Number.POSITIVE_INFINITY) : [];
+        scoped = burg ? collectBurgScopedEvents(events, burg, agents) : [];
       } else if (selection.kind === "person") {
         scoped = eventsRelatedToPerson(events, selection.id, Number.POSITIVE_INFINITY);
       } else {
@@ -97,12 +80,6 @@ export const KIND_FILTER_LABELS: Record<KindFilter, string> = {
   info: "Divers",
   plague: "Peste",
 };
-
-function asPositiveInt(value: unknown): number | null {
-  const n = typeof value === "number" ? value : Number(value);
-  if (!Number.isFinite(n) || n <= 0) return null;
-  return Math.trunc(n);
-}
 
 export function kindFilterLabel(kind: KindFilter): string {
   return KIND_FILTER_LABELS[kind] ?? kind;
