@@ -1,0 +1,56 @@
+name: Feature request
+description: Propose an enhancement aligned with the observer / rules-first POC
+title: "feat: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Prefer proposals that fit the product contract: **observer** (not Sims), **no LLM** on the critical path, **no FMG fork**.
+        Check README “Suite visuelle”, “Fiche burg”, and “Évolutions différées” before opening.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / motivation
+      description: What is hard or missing today?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Concrete behavior, not only “make it better”.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Including “do nothing” or reusing an existing panel/tab.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - fmg-import
+        - sim-core / rules
+        - agents / lives
+        - web UI / map layers
+        - SettleMaker / burg plan
+        - docs / DX
+    validations:
+      required: true
+  - type: checkboxes
+    id: constraints
+    attributes:
+      label: Constraints you accept
+      options:
+        - label: No LLM required on the critical path
+          required: true
+        - label: No vendoring / forking FMG source
+          required: true
+        - label: Stays observer-first (read-heavy, not turn-based Sims UI)
+          required: true

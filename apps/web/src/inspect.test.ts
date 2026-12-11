@@ -45,6 +45,12 @@ const world: World = {
       population: 19.5,
       capital: true,
       wealth: 40,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
     },
     {
       id: 2,
@@ -56,6 +62,12 @@ const world: World = {
       population: 2,
       capital: false,
       wealth: 8,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
     },
   ],
   states: [
@@ -178,6 +190,8 @@ describe("buildBurgInspect", () => {
     expect(data?.events).toHaveLength(2);
     expect(data?.habitabilityDisplay).toBe("50");
     expect(data?.residents).toEqual([]);
+    expect(data?.mapSeed).toBe("t");
+    expect(data?.populationRate).toBe(1000);
   });
 
   it("lists cohort residents at the burg with agenda labels", () => {

@@ -29,9 +29,11 @@ import { buildLifeChronicle } from "./lifeChronicle";
 import { LifePanel } from "./LifePanel";
 import { MapView } from "./MapView";
 import { ReplayBar } from "./ReplayBar";
+import { SideShell, type SideTab } from "./SideShell";
 import {
   DEFAULT_PREFS,
   loadSession,
+  normalizeWorld,
   sanitizeFollow,
   saveSession,
   type SessionPrefs,
@@ -61,9 +63,12 @@ export function App() {
   const [heatmapEnabled, setHeatmapEnabled] = useState(DEFAULT_PREFS.heatmapEnabled);
   const [driftEnabled, setDriftEnabled] = useState(DEFAULT_PREFS.driftEnabled);
   const [glyphsEnabled, setGlyphsEnabled] = useState(DEFAULT_PREFS.glyphsEnabled);
+  const [routesEnabled, setRoutesEnabled] = useState(DEFAULT_PREFS.routesEnabled);
+  const [frontierEnabled, setFrontierEnabled] = useState(DEFAULT_PREFS.frontierEnabled);
   const [pauseOnAlert, setPauseOnAlert] = useState(DEFAULT_PREFS.pauseOnAlert);
   const [theme, setTheme] = useState<UiTheme>(DEFAULT_PREFS.theme);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
+  const [sideTab, setSideTab] = useState<SideTab>("lives");
   const [booted, setBooted] = useState(false);
   const [snapVersion, setSnapVersion] = useState(0);
   const focusTokenRef = useRef(0);
@@ -99,11 +104,22 @@ export function App() {
       heatmapEnabled,
       driftEnabled,
       glyphsEnabled,
+      routesEnabled,
+      frontierEnabled,
       pauseOnAlert,
       speed,
       theme,
     }),
-    [heatmapEnabled, driftEnabled, glyphsEnabled, pauseOnAlert, speed, theme],
+    [
+      heatmapEnabled,
+      driftEnabled,
+      glyphsEnabled,
+      routesEnabled,
+      frontierEnabled,
+      pauseOnAlert,
+      speed,
+      theme,
+    ],
   );
 
   useEffect(() => {
@@ -287,6 +303,7 @@ export function App() {
         setPlaying(false);
         setKindFilter("all");
         setSelectedEventId(pauseOn.id);
+        setSideTab("journal");
         focusTokenRef.current += 1;
         setFocus(resolveEventFocus(pauseOn, next, focusTokenRef.current));
       }
@@ -296,6 +313,10 @@ export function App() {
   const clearInspect = useCallback(() => {
     setInspectSelection(null);
     setFocus(null);
+  }, []);
+
+  const openDetailTab = useCallback(() => {
+    setSideTab("detail");
   }, []);
 
   const focusOnPoint = useCallback((x: number, y: number, label: string) => {
@@ -314,8 +335,9 @@ export function App() {
       if (!burg) return;
       setInspectSelection({ kind: "burg", id: burgId });
       focusOnPoint(burg.x, burg.y, burg.name);
+      openDetailTab();
     },
-    [clearInspect, focusOnPoint],
+    [clearInspect, focusOnPoint, openDetailTab],
   );
 
   const selectState = useCallback(
@@ -324,6 +346,7 @@ export function App() {
       const state = current?.states.find((s) => s.id === stateId);
       if (!state || !current) return;
       setInspectSelection({ kind: "state", id: stateId });
+      openDetailTab();
       const capital = current.burgs.find((b) => b.id === state.capitalBurgId);
       if (capital) {
         focusOnPoint(capital.x, capital.y, state.name);
@@ -336,7 +359,7 @@ export function App() {
         focusOnPoint(x, y, state.name);
       }
     },
-    [focusOnPoint],
+    [focusOnPoint, openDetailTab],
   );
 
   const selectPerson = useCallback(
@@ -345,10 +368,11 @@ export function App() {
       const current = worldRef.current;
       if (!person || !current) return;
       setInspectSelection({ kind: "person", id: personId });
+      openDetailTab();
       const burg = current.burgs.find((b) => b.id === person.burgId);
       if (burg) focusOnPoint(burg.x, burg.y, person.name);
     },
-    [focusOnPoint],
+    [focusOnPoint, openDetailTab],
   );
 
   const toggleFollowPerson = useCallback((personId: number) => {
@@ -369,6 +393,8 @@ export function App() {
     setHeatmapEnabled(next.heatmapEnabled);
     setDriftEnabled(next.driftEnabled);
     setGlyphsEnabled(next.glyphsEnabled);
+    setRoutesEnabled(next.routesEnabled);
+    setFrontierEnabled(next.frontierEnabled);
     setPauseOnAlert(next.pauseOnAlert);
     setSpeed(next.speed);
     setTheme(next.theme);
@@ -582,19 +608,7 @@ export function App() {
       const importedAgents =
         "world" in parsed && Array.isArray(parsed.agents) ? parsed.agents : undefined;
       assertWorld(data);
-      const normalized: World = {
-        ...data,
-        cultures: data.cultures ?? [],
-        cells: data.cells.map((c) =>
-          typeof c.cultureId === "number" ? c : { ...c, cultureId: 0 },
-        ),
-        events: data.events.map((e) =>
-          typeof e.body === "string" ? e : { ...e, body: "" },
-        ),
-        routes: data.routes ?? [],
-        cellRoutes: data.cellRoutes ?? {},
-      };
-      bootWorld(normalized, importedAgents);
+      bootWorld(normalizeWorld(data), importedAgents);
     } catch (err) {
       setError(`Échec import JSON: ${err instanceof Error ? err.message : String(err)}`);
       setPlaying(false);
@@ -758,6 +772,26 @@ export function App() {
             >
               Glyphs
             </button>
+            <button
+              type="button"
+              className={routesEnabled ? "is-active" : undefined}
+              aria-pressed={routesEnabled}
+              disabled={!world}
+              title="Routes FMG / overlay"
+              onClick={() => setRoutesEnabled((on) => !on)}
+            >
+              Routes
+            </button>
+            <button
+              type="button"
+              className={frontierEnabled ? "is-active" : undefined}
+              aria-pressed={frontierEnabled}
+              disabled={!world}
+              title="Cellules war / border_shift de l’année"
+              onClick={() => setFrontierEnabled((on) => !on)}
+            >
+              Frontières
+            </button>
           </div>
 
           <details className="file-menu">
@@ -834,46 +868,18 @@ export function App() {
             <div className="map-stack">
               <MapView
                 world={world}
+                agents={agents}
+                follow={follow}
                 focus={focus}
                 itinerary={itinerary}
                 heatmapEnabled={heatmapEnabled}
                 driftEnabled={driftEnabled}
                 glyphsEnabled={glyphsEnabled}
+                routesEnabled={routesEnabled}
+                frontierEnabled={frontierEnabled}
                 onBurgSelect={selectBurg}
                 onEventSelect={selectEventById}
               />
-              {life && lifePersonId != null ? (
-                <div className="life-overlay">
-                  <LifePanel
-                    life={life}
-                    following={follow?.kind === "person" && follow.id === lifePersonId}
-                    onSelectEvent={onSelectEvent}
-                    onSelectBurg={selectBurg}
-                    onSelectPerson={selectPerson}
-                    onToggleFollow={() => toggleFollowPerson(lifePersonId)}
-                    onClose={() => {
-                      if (inspectSelection?.kind === "person") clearInspect();
-                      else setFollow(null);
-                    }}
-                  />
-                </div>
-              ) : null}
-              {inspectData && inspectSelection?.kind !== "person" ? (
-                <InspectPanel
-                  data={inspectData}
-                  onClose={clearInspect}
-                  onSelectEvent={onSelectEvent}
-                  onSelectState={selectState}
-                  onSelectBurg={selectBurg}
-                  onSelectPerson={selectPerson}
-                  following={Boolean(followingInspect)}
-                  onFollow={
-                    inspectSelection?.kind === "burg"
-                      ? () => toggleFollowBurg(inspectSelection.id)
-                      : undefined
-                  }
-                />
-              ) : null}
             </div>
             <div className="legend">
               {heatmapEnabled ? (
@@ -898,28 +904,71 @@ export function App() {
               ))}
             </div>
           </section>
-          <div className="side-stack">
-            <CohortPanel
-              agents={agents}
-              rosterCount={roster.length}
-              world={world}
-              follow={follow}
-              selectedPersonId={
-                inspectSelection?.kind === "person" ? inspectSelection.id : null
-              }
-              onSelectPerson={selectPerson}
-              onFollowPerson={toggleFollowPerson}
-              onClearFollow={() => setFollow(null)}
-            />
-            <EventJournal
-              events={filteredEvents}
-              selectedId={selectedEventId}
-              kindFilter={kindFilter}
-              inspectScoped={inspectSelection !== null || follow !== null}
-              onKindFilter={setKindFilter}
-              onSelect={onSelectEvent}
-            />
-          </div>
+          <SideShell
+            tab={sideTab}
+            onTab={setSideTab}
+            detailBadge={Boolean(life || (inspectData && inspectSelection?.kind !== "person"))}
+            detail={
+              life && lifePersonId != null ? (
+                <LifePanel
+                  life={life}
+                  following={follow?.kind === "person" && follow.id === lifePersonId}
+                  onSelectEvent={onSelectEvent}
+                  onSelectBurg={selectBurg}
+                  onSelectPerson={selectPerson}
+                  onToggleFollow={() => toggleFollowPerson(lifePersonId)}
+                  onClose={() => {
+                    if (inspectSelection?.kind === "person") clearInspect();
+                    else setFollow(null);
+                  }}
+                />
+              ) : inspectData && inspectSelection?.kind !== "person" ? (
+                <InspectPanel
+                  data={inspectData}
+                  onClose={clearInspect}
+                  onSelectEvent={onSelectEvent}
+                  onSelectState={selectState}
+                  onSelectBurg={selectBurg}
+                  onSelectPerson={selectPerson}
+                  following={Boolean(followingInspect)}
+                  onFollow={
+                    inspectSelection?.kind === "burg"
+                      ? () => toggleFollowBurg(inspectSelection.id)
+                      : undefined
+                  }
+                />
+              ) : (
+                <p className="side-empty">
+                  Sélectionnez un burg sur la carte, un état dans la légende, ou une vie dans
+                  l’onglet Vies.
+                </p>
+              )
+            }
+            lives={
+              <CohortPanel
+                agents={agents}
+                rosterCount={roster.length}
+                world={world}
+                follow={follow}
+                selectedPersonId={
+                  inspectSelection?.kind === "person" ? inspectSelection.id : null
+                }
+                onSelectPerson={selectPerson}
+                onFollowPerson={toggleFollowPerson}
+                onClearFollow={() => setFollow(null)}
+              />
+            }
+            journal={
+              <EventJournal
+                events={filteredEvents}
+                selectedId={selectedEventId}
+                kindFilter={kindFilter}
+                inspectScoped={inspectSelection !== null || follow !== null}
+                onKindFilter={setKindFilter}
+                onSelect={onSelectEvent}
+              />
+            }
+          />
         </div>
       ) : (
         <p className="empty">Chargement…</p>

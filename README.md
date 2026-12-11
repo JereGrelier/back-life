@@ -1,8 +1,8 @@
 # back-life
 
-POC personnel : importer une carte [Azgaar Fantasy-Map-Generator](https://azgaar.github.io/Fantasy-Map-Generator/), la faire évoluer année par année (rules-first), et regarder le monde via carte + journal.
+Observer-style POC: import an [Azgaar Fantasy-Map-Generator](https://azgaar.github.io/Fantasy-Map-Generator/) `.map`, advance it year by year (rules-first, no LLM on the critical path), and watch the world through map + journal + followable lives.
 
-Pas de LLM dans le chemin critique. Pas de fork FMG.
+POC personnel (FR) : même idée — import FMG, sim annuelle déterministe, pas de fork FMG.
 
 ## Stack
 
@@ -24,6 +24,8 @@ pnpm --filter @back-life/web dev
 
 Ouvre l’UI, charge la fixture ou un `.map` exporté depuis FMG, puis Play / Step.
 
+Contributions : see [CONTRIBUTING.md](./CONTRIBUTING.md). Security : [SECURITY.md](./SECURITY.md).
+
 ## Générer une carte FMG compatible
 
 1. Ouvre https://azgaar.github.io/Fantasy-Map-Generator/
@@ -35,9 +37,15 @@ Le parser lit le layout classique (états ligne 14, burgs 15, CSV cells 16/17/21
 
 ## Licence
 
-Code back-life : usage perso.
+Code back-life : **AGPL-3.0-only** (voir `LICENSE` et `NOTICE`).
+
+SettleMaker (plans de burg) : **GPL-3.0-only** — voir `NOTICE` (pas AGPL).
 
 Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’est vendored. Voir `fixtures/maps/README.md`.
+
+### Source offer (AGPL §13)
+
+If you run a modified version as a network service (e.g. GitHub Pages), you must offer corresponding source to users. This repository is that offer for the unmodified upstream: <https://github.com/JereGrelier/back-life>. The Pages workflow (`.github/workflows/deploy-pages.yml`) is manual-only until you enable it.
 
 ## Critère P0
 
@@ -61,14 +69,12 @@ Format / interop FMG : MIT © Max Haniyeu (Azgaar). Aucun code source FMG n’es
 
 ## Fiche burg (MVP P1)
 
-Overlay existant (`InspectPanel`) : stats, habitabilité cellule hôte, **vies présentes** (cohorte à `burgId`) → Vue Vie.
+Fiche burg (onglet **Fiche**, panneau ancré) : stats, habitabilité cellule hôte, **plan SettleMaker** (SVG + GeoJSON en cache), **vies présentes** (cohorte à `burgId`) → Vue Vie.
 
-Hors scope volontaire (ne pas démarrer sans géométrie / besoin produit clair) :
-
-| ID | Sujet | Stance | Condition de réouverture |
-|----|--------|--------|--------------------------|
-| B1 | Plan schématique / mesh rues-lots (import Watabou / FMG city) | No POC | Besoin d’échelle intra-burg + pipeline géométrie dédié |
-| B2 | Écran / route dédiée « détail burg » (hors overlay carte) | No | Overlay saturé **et** contenu qui ne tient plus en fiche |
+| ID | Sujet | Stance | Notes |
+|----|--------|--------|-------|
+| B1 | Plan schématique / mesh (SettleMaker) | **Fait** | Worker + cache IndexedDB ; seed = `mapSeed|burgId` |
+| B2 | Écran / route dédiée « détail burg » | Partiel | Pass B : fiche ancrée (tabs) ; deep-link / pages = Pass A |
 | B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | Go mince | Follow burg utile mais journal seul insuffisant |
 | B4 | Sprites 2.5D bâtiments (= C ci-dessus) | Futur | Après A/B ; pas bloquant vies |
 
@@ -85,4 +91,4 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue turn-based (UI) | No produit | Pivot Sims — hors contrat observer |
 
-Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B1/B2 restent No sans nouveau signal).
+Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B2 reste No sans saturation overlay).

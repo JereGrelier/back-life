@@ -137,6 +137,13 @@ export interface Burg {
   readonly population: number;
   readonly capital: boolean;
   readonly wealth: number;
+  /** FMG port anchor / feature id > 0, or explicit flag. */
+  readonly port: boolean;
+  readonly walls: boolean;
+  readonly citadel: boolean;
+  readonly plaza: boolean;
+  readonly temple: boolean;
+  readonly shanty: boolean;
 }
 
 export interface State {

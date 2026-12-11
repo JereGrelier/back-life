@@ -162,6 +162,12 @@ describe("tickAgents", () => {
           population: 8,
           capital: false,
           wealth: 48,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
         },
       ],
       events: [

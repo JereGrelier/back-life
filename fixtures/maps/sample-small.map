@@ -13,7 +13,7 @@ km|1|square|m|2|°C|||||||1000|1|20|30|||||Sampleland||||10
 []
 []
 [{"i": 0, "name": "Neutrals"}, {"i": 1, "name": "Aldoria", "color": "#c45c26", "capital": 1, "expansionism": 1.2, "type": "Generic", "center": 2, "culture": 1}, {"i": 2, "name": "Boreal", "color": "#2a6f97", "capital": 2, "expansionism": 0.9, "type": "Generic", "center": 8, "culture": 2}]
-[{"i": 0, "name": ""}, {"i": 1, "name": "Northport", "cell": 2, "state": 1, "x": 120, "y": 80, "population": 8.5, "capital": 1}, {"i": 2, "name": "Frosthaven", "cell": 8, "state": 2, "x": 320, "y": 200, "population": 6.2, "capital": 1}, {"i": 3, "name": "Millford", "cell": 4, "state": 1, "x": 180, "y": 140, "population": 2.1, "capital": 0}]
+[{"i": 0, "name": ""}, {"i": 1, "name": "Northport", "cell": 2, "state": 1, "x": 120, "y": 80, "population": 8.5, "capital": 1, "port": 2, "walls": 1, "citadel": 1, "plaza": 1, "temple": 1, "shanty": 0}, {"i": 2, "name": "Frosthaven", "cell": 8, "state": 2, "x": 320, "y": 200, "population": 6.2, "capital": 1, "port": 0, "walls": 1, "citadel": 0, "plaza": 1, "temple": 0, "shanty": 0}, {"i": 3, "name": "Millford", "cell": 4, "state": 1, "x": 180, "y": 140, "population": 2.1, "capital": 0, "port": 0, "walls": 0, "citadel": 0, "plaza": 0, "temple": 0, "shanty": 0}]
 0,1,4,4,4,1,0,2,3,3,1,0
 0,0,1,0,3,0,0,0,2,0,0,0
 0,0,0,0,0,0,0,0,0,0,0,0

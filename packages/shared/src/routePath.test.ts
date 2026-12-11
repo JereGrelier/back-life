@@ -70,6 +70,12 @@ const burgA: Burg = {
   population: 1,
   capital: true,
   wealth: 1,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
 };
 
 const burgB: Burg = {
@@ -82,6 +88,12 @@ const burgB: Burg = {
   population: 1,
   capital: false,
   wealth: 1,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
 };
 
 describe("routePath", () => {

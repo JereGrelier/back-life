@@ -98,16 +98,19 @@ Scale: `xs / sm / md / lg / xl` — no arbitrary `0.68rem` / `0.72rem` scatter.
 
 ## Layout chrome (target IA)
 
+**Pass B (live):** map clean + anchored side shell with exclusive tabs. No floating inspect/life overlays.
+
 ```
 ┌─ topbar ─────────────────────────────────────────────┐
 │ brand │ TRANSPORT (play/step/speed/replay) │ layers │ ⋮ fichier │
 │ meta one-liner · stats strip                         │
 ├──────────────────────────┬───────────────────────────┤
-│ map (full)               │ cohort                    │
-│  · floating layer tools  │ journal                   │
-│  · life / inspect overlay│                           │
+│ map (full, no overlays)  │ tabs: Fiche │ Vies │ Journal │
+│  · legend / states       │ one panel at a time         │
 └──────────────────────────┴───────────────────────────┘
 ```
+
+Inspect selection (burg / state / person click) opens the **Fiche** tab. Follow alone stays on **Vies** (manage the cohort); open Fiche to read the chronicle. Pass A later: top-level pages + routes.
 
 Breakpoints:
 

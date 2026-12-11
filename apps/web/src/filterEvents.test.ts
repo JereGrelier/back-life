@@ -32,6 +32,12 @@ const world: World = {
       population: 2,
       capital: true,
       wealth: 1,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
     },
   ],
   states: [

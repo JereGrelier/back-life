@@ -351,6 +351,78 @@ button.primary {
   border-left: 1px solid var(--line);
 }
 
+.side-tabs {
+  display: flex;
+  flex-shrink: 0;
+  gap: 0;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel-2);
+}
+
+.side-tab {
+  flex: 1;
+  position: relative;
+  margin: 0;
+  padding: 0.55rem 0.5rem;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 0.82rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+.side-tab:hover {
+  background: var(--hover);
+  color: var(--ink);
+}
+
+.side-tab.is-active {
+  color: var(--ink);
+  border-bottom-color: var(--accent);
+  background: var(--panel);
+}
+
+.side-tab-dot {
+  display: inline-block;
+  width: 0.4rem;
+  height: 0.4rem;
+  margin-left: 0.35rem;
+  border-radius: 50%;
+  background: var(--accent);
+  vertical-align: middle;
+}
+
+.side-tab-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+
+.side-tab-body > .side-panel,
+.side-tab-body > .cohort-panel,
+.side-tab-body > .burg-inspect,
+.side-tab-body > .life-panel {
+  flex: 1;
+  min-height: 0;
+  height: 100%;
+  border-left: 0;
+  border-radius: 0;
+  box-shadow: none;
+}
+
+.side-empty {
+  margin: 0;
+  padding: 1.25rem 1rem;
+  color: var(--muted);
+  font-size: 0.9rem;
+  line-height: 1.45;
+}
+
 .side-stack .side-panel {
   flex: 1;
   min-height: 0;
@@ -358,11 +430,10 @@ button.primary {
 }
 
 .cohort-panel {
-  flex: 0 0 auto;
-  max-height: 38%;
+  flex: 1;
+  min-height: 0;
   display: flex;
   flex-direction: column;
-  border-bottom: 1px solid var(--line);
   overflow: hidden;
 }
 
@@ -383,6 +454,7 @@ button.primary {
   margin: 0;
   padding: 0;
   overflow-y: auto;
+  flex: 1;
   min-height: 0;
 }
 
@@ -517,39 +589,19 @@ button.primary {
 }
 
 .burg-inspect {
-  position: absolute;
-  z-index: 4;
-  top: 0.75rem;
-  right: 0.75rem;
-  width: min(300px, calc(100% - 1.5rem));
-  max-height: calc(100% - 1.5rem);
   overflow: auto;
   background: var(--panel);
   background-image: var(--chrome-fibre);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  box-shadow: var(--shadow-overlay);
+  border: 0;
   color: var(--ink);
 }
 
-.life-overlay {
-  position: absolute;
-  z-index: 5;
-  top: 0.75rem;
-  left: 0.75rem;
-  width: min(320px, calc(100% - 1.5rem));
-  max-height: calc(100% - 1.5rem);
-  overflow: auto;
-  pointer-events: auto;
-}
-
 .life-panel {
+  overflow: auto;
   background: var(--panel);
   background-image: var(--chrome-fibre);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
+  border: 0;
   border-left: 3px solid var(--life);
-  box-shadow: var(--shadow-overlay);
   color: var(--ink);
 }
 
@@ -767,6 +819,85 @@ button.primary {
 .burg-inspect-stats dd {
   margin: 0.15rem 0 0;
   font-size: 0.95rem;
+}
+
+.burg-settlement {
+  padding: 0.55rem 0.85rem 0.85rem;
+  border-bottom: 1px solid var(--line);
+}
+
+.burg-settlement h3 {
+  margin: 0 0 0.45rem;
+  font-size: 0.78rem;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--muted);
+  font-weight: 600;
+}
+
+.burg-settlement-viewport {
+  margin-top: 0.35rem;
+}
+
+.burg-settlement-preview {
+  position: relative;
+  min-height: 280px;
+  height: min(42vh, 420px);
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm, 4px);
+  /* Paper plate: parchment SVG needs light ground against dark chrome */
+  background: #f3ead7;
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.burg-settlement-preview.is-dragging {
+  cursor: grabbing;
+}
+
+.burg-settlement-stage {
+  transform-origin: 0 0;
+  will-change: transform;
+}
+
+.burg-settlement-preview svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  min-height: 260px;
+  background: #f3ead7;
+  pointer-events: none;
+}
+
+.burg-settlement-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.35rem;
+}
+
+.burg-settlement-reset {
+  border: 1px solid var(--line);
+  background: var(--panel-2, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.78rem;
+  padding: 0.2rem 0.5rem;
+  border-radius: var(--radius-sm, 4px);
+  cursor: pointer;
+}
+
+.burg-settlement-reset:hover {
+  background: var(--hover, var(--panel-2));
+}
+
+.burg-settlement-error {
+  margin: 0.25rem 0 0;
+  color: var(--danger, #c45c26);
+  font-size: 0.85rem;
 }
 
 .burg-inspect-events {

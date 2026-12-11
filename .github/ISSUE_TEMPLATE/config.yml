@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/JereGrelier/back-life/blob/main/SECURITY.md
+    about: Do not file public issues for security problems — see SECURITY.md.
+  - name: Azgaar Fantasy Map Generator
+    url: https://azgaar.github.io/Fantasy-Map-Generator/
+    about: Upstream map generator (not this repo). Export a .map then import it in back-life.

@@ -19,8 +19,11 @@ test.describe("P1 preuve vies suivables", () => {
   }) => {
     await page.goto("/");
     // Boot auto-charge la fixture si localStorage vide (voir App.tsx).
+    const sideTabs = page.getByRole("tablist", { name: "Panneau latéral" });
+    await expect(sideTabs).toBeVisible({ timeout: 15_000 });
+    await sideTabs.getByRole("tab", { name: "Vies" }).click();
     const cohort = page.getByRole("complementary", { name: "Cohorte suivable" });
-    await expect(cohort).toBeVisible({ timeout: 15_000 });
+    await expect(cohort).toBeVisible();
     await expect(page.getByText(/Vies actives \(\d+\)/)).toBeVisible();
     await expect(page.getByText(/\+\d+ dans le monde/)).toBeVisible();
 
@@ -35,12 +38,14 @@ test.describe("P1 preuve vies suivables", () => {
     await page.getByRole("button", { name: "Step", exact: true }).click();
     await expect(page.getByText(/· an 2 ·/)).toBeVisible();
 
+    await sideTabs.getByRole("tab", { name: "Journal" }).click();
     await page
       .getByRole("toolbar", { name: "Filtrer le journal" })
       .getByRole("button", { name: "Vies", exact: true })
       .click();
     await expect(page.locator(".journal-panel .journal-count")).not.toHaveText("0");
 
+    await sideTabs.getByRole("tab", { name: "Vies" }).click();
     const followCount = Math.min(6, rowCount);
     let sawTies = false;
     let sawMove = false;
@@ -64,6 +69,7 @@ test.describe("P1 preuve vies suivables", () => {
       }
 
       await life.getByRole("button", { name: "Fermer" }).click();
+      await sideTabs.getByRole("tab", { name: "Vies" }).click();
       await row.getByRole("button", { name: "Suivi", exact: true }).click();
     }
 

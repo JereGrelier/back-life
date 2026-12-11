@@ -34,6 +34,9 @@ export interface BurgInspectData {
   /** Cold roster count at this burg (O4). */
   readonly coldResidentCount: number;
   readonly events: readonly SimEvent[];
+  /** FMG map seed — SettleMaker burg plan determinism. */
+  readonly mapSeed: string;
+  readonly populationRate: number;
 }
 
 export interface StateInspectData {
@@ -158,6 +161,8 @@ export function buildBurgInspect(
       (c) => c.burgId === burg.id && !hotIds.has(c.id),
     ).length,
     events: eventsRelatedToBurg(world.events, burg),
+    mapSeed: world.meta.mapSeed || world.meta.seed,
+    populationRate: world.meta.populationRate,
   };
 }
 

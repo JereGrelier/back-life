@@ -69,6 +69,12 @@ const world: World = {
       population: 4,
       capital: true,
       wealth: 1,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
     },
     {
       id: 2,
@@ -80,6 +86,12 @@ const world: World = {
       population: 1,
       capital: false,
       wealth: 1,
+        port: false,
+        walls: false,
+        citadel: false,
+        plaza: false,
+        temple: false,
+        shanty: false,
     },
   ],
   states: [
@@ -298,6 +310,41 @@ describe("buildWorldDelta", () => {
     });
     expect(message.flashes).toEqual([
       { eventId: "2-1", x: 10, y: 10, kind: "boom" },
+    ]);
+  });
+
+  it("emits famine and life flashes", () => {
+    const first = buildWorldDelta(world, emptyWorldDeltaState(), {
+      ownershipMode: "changes",
+    });
+    const nextWorld: World = {
+      ...world,
+      meta: { ...world.meta, year: 2 },
+      events: [
+        {
+          id: "2-1",
+          year: 2,
+          kind: "famine",
+          title: "Famine",
+          body: "",
+          payload: { stateId: 1 },
+        },
+        {
+          id: "2-2",
+          year: 2,
+          kind: "life",
+          title: "Meet",
+          body: "",
+          payload: { burgId: 2 },
+        },
+      ],
+    };
+    const { message } = buildWorldDelta(nextWorld, first.next, {
+      ownershipMode: "none",
+    });
+    expect(message.flashes).toEqual([
+      { eventId: "2-1", x: 10, y: 10, kind: "famine" },
+      { eventId: "2-2", x: 40, y: 40, kind: "life" },
     ]);
   });
 });

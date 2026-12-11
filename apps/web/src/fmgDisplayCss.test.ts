@@ -12,4 +12,9 @@ describe("FMG_DISPLAY_CSS", () => {
     expect(FMG_DISPLAY_CSS).toContain('[data-layer="lakes"]');
     expect(FMG_DISPLAY_CSS).toContain("mask: url(#water)");
   });
+
+  it("emphasizes FMG routes when calque is on", () => {
+    expect(FMG_DISPLAY_CSS).toContain("svg.backlife-routes-on");
+    expect(FMG_DISPLAY_CSS).toContain('[data-layer="routes"]');
+  });
 });
