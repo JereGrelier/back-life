@@ -212,9 +212,19 @@ export function normalizeWorld(world: World): World {
       ? cell
       : { ...cell, cultureId: 0 },
   );
-  const events = world.events.map((event) =>
-    typeof event.body === "string" ? event : { ...event, body: "" },
-  );
+  const events = world.events.map((event) => {
+    const withBody =
+      typeof event.body === "string" ? event : { ...event, body: "" };
+    const season = withBody.season;
+    if (season === 0 || season === 1 || season === 2 || season === 3) {
+      return { ...withBody, season };
+    }
+    if ("season" in withBody) {
+      const { season: _drop, ...rest } = withBody;
+      return rest;
+    }
+    return withBody;
+  });
   const burgs = world.burgs.map((burg) => ({
     ...burg,
     port: asBoolFlag((burg as { port?: unknown }).port),

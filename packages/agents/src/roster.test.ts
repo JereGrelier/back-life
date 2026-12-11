@@ -11,7 +11,7 @@ import {
   spawnRoster,
   syncRosterFromHot,
 } from "./roster.js";
-import { tickAgents } from "./tick.js";
+import { tickAgentsYear } from "./tick.js";
 
 describe("roster LOD", () => {
   it("spawns a deterministic named roster", () => {
@@ -81,7 +81,7 @@ describe("roster LOD", () => {
         rng: createRng(`lod-prep-${i}`),
       });
       expect(prepared.hot.length).toBeLessThanOrEqual(HOT_MAX);
-      const result = tickAgents(world, prepared.hot, rng, { roster });
+      const result = tickAgentsYear(world, prepared.hot, rng, { roster });
       world = result.world;
       hot = result.agents;
       expect(hot.length).toBeLessThanOrEqual(HOT_MAX);

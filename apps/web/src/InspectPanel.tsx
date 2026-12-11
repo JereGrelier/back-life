@@ -1,10 +1,12 @@
 import type { SimEvent } from "@back-life/shared";
+import { eventYearLabel } from "./eventYearLabel";
 import { kindFilterLabel } from "./filterEvents";
 import type { InspectData } from "./inspect";
-import { BurgSettlementPreview } from "./settlement/BurgSettlementPreview";
+
+type StateOrPersonInspect = Extract<InspectData, { kind: "state" | "person" }>;
 
 interface InspectPanelProps {
-  data: InspectData;
+  data: StateOrPersonInspect;
   onClose: () => void;
   onSelectEvent: (event: SimEvent) => void;
   onSelectState?: (stateId: number) => void;
@@ -14,35 +16,22 @@ interface InspectPanelProps {
   following?: boolean;
 }
 
+/** State / orphan person fiche — burg detail lives in BurgPanel (B3). */
 export function InspectPanel({
   data,
   onClose,
   onSelectEvent,
-  onSelectState,
   onSelectBurg,
   onSelectPerson,
   onFollow,
   following = false,
 }: InspectPanelProps) {
   const label =
-    data.kind === "burg"
-      ? `Fiche ${data.burg.name}`
-      : data.kind === "state"
-        ? `Fiche ${data.state.name}`
-        : `Fiche ${data.person.name}`;
+    data.kind === "state" ? `Fiche ${data.state.name}` : `Fiche ${data.person.name}`;
 
   return (
     <div className="burg-inspect" role="region" aria-label={label}>
-      {data.kind === "burg" ? (
-        <BurgBody
-          data={data}
-          onClose={onClose}
-          onSelectState={onSelectState}
-          onSelectPerson={onSelectPerson}
-          onFollow={onFollow}
-          following={following}
-        />
-      ) : data.kind === "state" ? (
+      {data.kind === "state" ? (
         <StateBody data={data} onClose={onClose} onSelectBurg={onSelectBurg} />
       ) : (
         <PersonBody
@@ -65,7 +54,7 @@ export function InspectPanel({
               <li key={event.id}>
                 <button type="button" className="journal-item" onClick={() => onSelectEvent(event)}>
                   <div className="year">
-                    An {event.year} · {kindFilterLabel(event.kind)}
+                    {eventYearLabel(event)} · {kindFilterLabel(event.kind)}
                   </div>
                   <div className="title">{event.title}</div>
                   {event.body ? <div className="body">{event.body}</div> : null}
@@ -76,139 +65,6 @@ export function InspectPanel({
         )}
       </div>
     </div>
-  );
-}
-
-function BurgBody({
-  data,
-  onClose,
-  onSelectState,
-  onSelectPerson,
-  onFollow,
-  following,
-}: {
-  data: Extract<InspectData, { kind: "burg" }>;
-  onClose: () => void;
-  onSelectState?: (stateId: number) => void;
-  onSelectPerson?: (personId: number) => void;
-  onFollow?: () => void;
-  following: boolean;
-}) {
-  const {
-    burg,
-    state,
-    cultureName,
-    populationDisplay,
-    wealthDisplay,
-    habitabilityDisplay,
-    residents,
-    coldResidentCount,
-    mapSeed,
-    populationRate,
-  } = data;
-  return (
-    <>
-      <div className="burg-inspect-header">
-        <div>
-          <h2>{burg.name}</h2>
-          <p className="burg-inspect-sub">{burg.capital ? "Capitale" : "Burg"}</p>
-        </div>
-        <div className="burg-inspect-actions">
-          {onFollow ? (
-            <button type="button" className={following ? "is-active" : undefined} onClick={onFollow}>
-              {following ? "Ne plus suivre" : "Suivre"}
-            </button>
-          ) : null}
-          <button type="button" className="burg-inspect-close" onClick={onClose} aria-label="Fermer">
-            ×
-          </button>
-        </div>
-      </div>
-      <dl className="burg-inspect-stats">
-        <div>
-          <dt>Population</dt>
-          <dd>{populationDisplay}</dd>
-        </div>
-        <div>
-          <dt>Richesse</dt>
-          <dd>{wealthDisplay}</dd>
-        </div>
-        <div>
-          <dt>Pays</dt>
-          <dd>
-            {state ? (
-              onSelectState ? (
-                <button
-                  type="button"
-                  className="inspect-link"
-                  onClick={() => onSelectState(state.id)}
-                >
-                  <span className="swatch" style={{ background: state.color }} />
-                  {state.name}
-                </button>
-              ) : (
-                <>
-                  <span className="swatch" style={{ background: state.color }} />
-                  {state.name}
-                </>
-              )
-            ) : (
-              "—"
-            )}
-          </dd>
-        </div>
-        {cultureName ? (
-          <div>
-            <dt>Culture</dt>
-            <dd>{cultureName}</dd>
-          </div>
-        ) : null}
-        {habitabilityDisplay ? (
-          <div>
-            <dt>Habitabilité</dt>
-            <dd>{habitabilityDisplay}</dd>
-          </div>
-        ) : null}
-      </dl>
-      <BurgSettlementPreview
-        burg={burg}
-        mapSeed={mapSeed}
-        populationRate={populationRate}
-      />
-      <div className="burg-inspect-events">
-        <h3>Vies présentes</h3>
-        {residents.length === 0 ? (
-          <p className="empty">
-            Aucune vie active ici
-            {coldResidentCount > 0 ? ` (+${coldResidentCount} froides)` : ""}.
-          </p>
-        ) : (
-          <ul className="tie-list">
-            {residents.map((resident) => (
-              <li key={resident.id}>
-                {onSelectPerson ? (
-                  <button
-                    type="button"
-                    className="inspect-link"
-                    onClick={() => onSelectPerson(resident.id)}
-                  >
-                    {resident.name}
-                  </button>
-                ) : (
-                  <span>{resident.name}</span>
-                )}{" "}
-                <span className="meta">
-                  {resident.age} ans · {resident.agendaLabel}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {coldResidentCount > 0 && residents.length > 0 ? (
-          <p className="meta">+{coldResidentCount} vies froides dans ce burg</p>
-        ) : null}
-      </div>
-    </>
   );
 }
 

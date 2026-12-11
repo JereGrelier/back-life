@@ -1,4 +1,5 @@
 import type { SimEvent } from "@back-life/shared";
+import { eventYearLabel } from "./eventYearLabel";
 import { kindFilterLabel } from "./filterEvents";
 import { jobLabel } from "./inspect";
 import type { LifeChronicle } from "./lifeChronicle";
@@ -146,7 +147,7 @@ export function LifePanel({
                   onClick={() => onSelectEvent(event)}
                 >
                   <div className="year">
-                    An {event.year} · {kindFilterLabel(event.kind)}
+                    {eventYearLabel(event)} · {kindFilterLabel(event.kind)}
                   </div>
                   <div className="title">{event.title}</div>
                 </button>

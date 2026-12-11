@@ -75,7 +75,7 @@ Onglet **Fiche** (panneau ancré) : stats, habitabilité cellule hôte, **plan S
 |----|--------|--------|-------|
 | B1 | Plan schématique / mesh (SettleMaker) | **Fait** | Worker + cache IndexedDB ; seed = `mapSeed|burgId` |
 | B2 | Écran / route dédiée « détail burg » | Partiel | Pass B : fiche ancrée (onglets) ; deep-link / pages = Pass A |
-| B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | Go mince | Follow burg utile mais journal seul insuffisant |
+| B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | **Fait** | Beats arrivée/départ + chronique partagée follow |
 | B4 | Sprites 2.5D bâtiments (= C ci-dessus) | Futur | Après A/B ; pas bloquant vies |
 
 ## Évolutions différées (post-P1)
@@ -86,9 +86,9 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 |----|--------|--------|--------------------------|
 | O1 | Métiers + inventaire mince + purse read-only | **Fait** | — |
 | O2 | Combat / dialogue **auto** (events `life`) | **Fait** | — (pas d’UI tour par tour) |
-| O3 | Sous-ticks **saison** (×4) | Go conditionnel | Année trop grossière pour needs ; macro reste annuelle |
+| O3 | Sous-ticks **saison** (×4) | **Fait** | — (macro annuelle ; needs/agendas ×4) |
 | O4 | 1000+ NPCs (LOD hot/cold ~60/1000) | **Fait** | — |
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue tour par tour (UI) | No produit | Pivot Sims — hors contrat observer |
 
-Ordre d’attaque si réouverture : **O1 → O2 → O3 → O4** ; burgs **B3 → B4** (B2 reste No sans saturation de la fiche).
+O1–O4 et B3 faits. Restant : **B4** (sprites) ; B2 reste No sans saturation de la fiche.

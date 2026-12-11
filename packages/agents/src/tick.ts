@@ -2,12 +2,14 @@ import {
   assertCohort,
   clampNeed,
   MAX_INVENTORY,
+  SEASONS_PER_YEAR,
   type Agenda,
   type InventoryItem,
   type Job,
   type Person,
   type Relation,
   type Rng,
+  type SeasonIndex,
   type SimEvent,
   type World,
 } from "@back-life/shared";
@@ -31,26 +33,72 @@ import { birthPerson } from "./spawn.js";
 const MAX_LIFE_EVENTS_PER_YEAR = 12;
 const ADULT_MIN = 16;
 const ADULT_MAX = 52;
+const SEASON_SCALE = 1 / SEASONS_PER_YEAR;
 
 export interface AgentTickResult {
   readonly agents: readonly Person[];
   readonly world: World;
 }
 
+/** Mutable year-scoped counters shared across the 4 seasonal slices (O3). */
+export interface AgentSeasonScratch {
+  lifeEventsThisYear: number;
+  readonly migratedPersonIds: Set<number>;
+}
+
 export interface AgentTickOptions {
   /** Cold roster ids — births must not reuse these (O4). */
   readonly roster?: ReadonlyArray<{ readonly id: number }>;
+  /** Season index within the macro year (O3). */
+  readonly season: SeasonIndex;
+  /** Shared year counters (life cap, migrate-once). */
+  readonly scratch: AgentSeasonScratch;
+  /** True on season 3 — age, mortality, births run once per year. */
+  readonly yearClose: boolean;
+}
+
+export type AgentYearOptions = Pick<AgentTickOptions, "roster">;
+
+export function createAgentSeasonScratch(): AgentSeasonScratch {
+  return { lifeEventsThisYear: 0, migratedPersonIds: new Set() };
 }
 
 /**
- * Yearly agent overlay. Reads macro world; may append `life` events.
+ * Full agent year: four seasonal slices after the annual macro tick (O3).
+ * Age / mortality / births only on the closing season.
+ */
+export function tickAgentsYear(
+  world: World,
+  agents: readonly Person[],
+  rng: Rng,
+  options: AgentYearOptions = {},
+): AgentTickResult {
+  const scratch = createAgentSeasonScratch();
+  let nextWorld = world;
+  let nextAgents = agents;
+  for (let s = 0; s < SEASONS_PER_YEAR; s += 1) {
+    const season = s as SeasonIndex;
+    const result = tickAgents(nextWorld, nextAgents, rng, {
+      roster: options.roster,
+      season,
+      scratch,
+      yearClose: season === SEASONS_PER_YEAR - 1,
+    });
+    nextWorld = result.world;
+    nextAgents = result.agents;
+  }
+  return { agents: nextAgents, world: nextWorld };
+}
+
+/**
+ * One seasonal agent slice. Prefer `tickAgentsYear` from the UI step.
  * Does not rewrite burg populations (macro remains source of truth).
  */
 export function tickAgents(
   world: World,
   agents: readonly Person[],
   rng: Rng,
-  options: AgentTickOptions = {},
+  options: AgentTickOptions,
 ): AgentTickResult {
   assertCohort(agents);
   if (agents.length === 0) {
@@ -58,6 +106,9 @@ export function tickAgents(
   }
 
   const year = world.meta.year;
+  const season = options.season;
+  const scratch = options.scratch;
+  const yearClose = options.yearClose;
   const dangerByState = recentDanger(world);
   const boomByState = recentBoom(world);
   const shockByState = recentShock(world);
@@ -69,11 +120,13 @@ export function tickAgents(
     body: string,
     payload: SimEvent["payload"],
   ): boolean => {
-    if (newEvents.length >= MAX_LIFE_EVENTS_PER_YEAR) return false;
+    if (scratch.lifeEventsThisYear >= MAX_LIFE_EVENTS_PER_YEAR) return false;
+    scratch.lifeEventsThisYear += 1;
     eventSeq += 1;
     newEvents.push({
-      id: `${year}-life-${eventSeq}`,
+      id: `${year}-s${season}-life-${eventSeq}`,
       year,
+      season,
       kind: "life",
       title,
       body,
@@ -82,7 +135,7 @@ export function tickAgents(
     return true;
   };
 
-  // Age + needs from local conditions
+  // Needs each season; age +1 only at year close.
   let next: Person[] = agents.map((person) => {
     const burg = world.burgs.find((b) => b.id === person.burgId);
     const stateId = burg?.stateId ?? 0;
@@ -90,15 +143,23 @@ export function tickAgents(
     const boom = boomByState.get(stateId) ?? 0;
     const wealthNorm = burg ? Math.min(1, burg.wealth / 80) : 0.3;
     const popNorm = burg ? Math.min(1, burg.population / 10) : 0.3;
-    const age = person.age + 1;
+    const age = yearClose ? person.age + 1 : person.age;
 
     const needs = {
-      food: clampNeed(person.needs.food + (boom > 0 ? 0.08 : -0.03) + (wealthNorm - 0.4) * 0.1),
-      safety: clampNeed(person.needs.safety - danger * 0.25 + 0.04),
-      belonging: clampNeed(
-        person.needs.belonging + (person.ties.length > 0 ? 0.04 : -0.03),
+      food: clampNeed(
+        person.needs.food +
+          ((boom > 0 ? 0.08 : -0.03) + (wealthNorm - 0.4) * 0.1) * SEASON_SCALE,
       ),
-      status: clampNeed(person.needs.status + (popNorm - 0.35) * 0.08),
+      safety: clampNeed(
+        person.needs.safety + (-danger * 0.25 + 0.04) * SEASON_SCALE,
+      ),
+      belonging: clampNeed(
+        person.needs.belonging +
+          (person.ties.length > 0 ? 0.04 : -0.03) * SEASON_SCALE,
+      ),
+      status: clampNeed(
+        person.needs.status + (popNorm - 0.35) * 0.08 * SEASON_SCALE,
+      ),
     };
 
     const agenda =
@@ -116,12 +177,14 @@ export function tickAgents(
     const byId = indexById(next);
     next = next.map((person) => ({
       ...person,
-      ties: person.ties.map((tie) => driftTie(tie, person, byId.get(tie.otherId), rng)),
+      ties: person.ties.map((tie) =>
+        driftTie(tie, person, byId.get(tie.otherId), rng, SEASON_SCALE),
+      ),
     }));
   }
 
-  // Mortality before agendas — the dead do not migrate that year.
-  {
+  // Mortality once per year (year close), before agendas.
+  if (yearClose) {
     const survivors: Person[] = [];
     const deadIds = new Set<number>();
     for (const person of next) {
@@ -165,7 +228,10 @@ export function tickAgents(
     const culture = cultureNameOf(world, current);
     const opts = { cultureName: culture, shock };
 
-    if (current.agenda === "flee" || current.agenda === "migrate") {
+    if (
+      (current.agenda === "flee" || current.agenda === "migrate") &&
+      !scratch.migratedPersonIds.has(current.id)
+    ) {
       const dest = pickDestination(
         world,
         current,
@@ -186,6 +252,7 @@ export function tickAgents(
           fromBurgId: current.burgId,
           flavour: current.agenda,
         });
+        scratch.migratedPersonIds.add(current.id);
         updated.set(current.id, {
           ...current,
           burgId: dest.id,
@@ -205,7 +272,7 @@ export function tickAgents(
       if (peers.length > 0) {
         const other = peers[rng.nextInt(peers.length)]!;
         const otherLive = updated.get(other.id) ?? other;
-        if (!hasTie(current, other.id) && rng.chance(0.55)) {
+        if (!hasTie(current, other.id) && rng.chance(0.55 * SEASON_SCALE)) {
           const kind = rng.chance(0.72) ? "friend" : "rival";
           const strength = kind === "friend" ? 0.35 + rng.next() * 0.4 : -(0.3 + rng.next() * 0.4);
           const text = narrateMeet(current, otherLive, burgName, kind, rng, opts);
@@ -243,7 +310,7 @@ export function tickAgents(
       }
     }
 
-    if (current.agenda === "work" && rng.chance(0.4)) {
+    if (current.agenda === "work" && rng.chance(0.4 * SEASON_SCALE)) {
       const burgWealth = world.burgs.find((b) => b.id === current.burgId)?.wealth ?? 0;
       const purseDelta = workPurseDelta(burgWealth, current.job);
       const nextPurse = Math.min(9999, current.purse + purseDelta);
@@ -274,7 +341,11 @@ export function tickAgents(
       continue;
     }
 
-    if (person.agenda !== current.agenda && current.agenda !== "stay" && rng.chance(0.25)) {
+    if (
+      person.agenda !== current.agenda &&
+      current.agenda !== "stay" &&
+      rng.chance(0.25 * SEASON_SCALE)
+    ) {
       const text = narrateAgendaShift(current, current.agenda, burgName, rng, opts);
       pushLife(text.title, text.body, {
         personId: current.id,
@@ -299,7 +370,7 @@ export function tickAgents(
         .filter((t) => t.kind !== "kin")
         .map((t) => t.otherId);
       for (const otherId of tieTargets) {
-        if (newEvents.length >= MAX_LIFE_EVENTS_PER_YEAR) break;
+        if (scratch.lifeEventsThisYear >= MAX_LIFE_EVENTS_PER_YEAR) break;
         const live = followUps.get(person.id) ?? person;
         const tie = live.ties.find((t) => t.otherId === otherId);
         if (!tie || tie.kind === "kin") continue;
@@ -321,12 +392,11 @@ export function tickAgents(
         let flavour: "skirmish" | "parley" | "quarrel";
         let chance: number;
         if (tie.kind === "rival") {
-          // Prefer skirmish; occasional quarrel when soft.
           flavour = rng.chance(0.72) ? "skirmish" : "quarrel";
-          chance = 0.18 + warBoost;
+          chance = (0.18 + warBoost) * SEASON_SCALE;
         } else {
           flavour = "parley";
-          chance = 0.14;
+          chance = 0.14 * SEASON_SCALE;
         }
         if (!rng.chance(chance)) continue;
 
@@ -418,8 +488,8 @@ export function tickAgents(
     }
   }
 
-  // Soft replenishment — births toward the hot target size.
-  if (next.length < HOT_MAX) {
+  // Soft replenishment — births once per year toward the hot target size.
+  if (yearClose && next.length < HOT_MAX) {
     const underTarget = next.length < HOT_TARGET;
     const tryBirth = underTarget ? rng.chance(0.42) : rng.chance(0.06);
     if (tryBirth) {
@@ -641,13 +711,14 @@ function driftTie(
   person: Person,
   other: Person | undefined,
   rng: Rng,
+  scale: number,
 ): Relation {
   const coLocated = other != null && other.burgId === person.burgId;
   let delta = (rng.next() - 0.5) * 0.06;
   if (tie.kind === "friend") delta += coLocated ? 0.03 : -0.025;
   else if (tie.kind === "rival") delta += coLocated ? -0.04 : 0.015;
   else delta += 0.01; // kin slowly holds
-  return { ...tie, strength: clampStrength(tie.strength + delta) };
+  return { ...tie, strength: clampStrength(tie.strength + delta * scale) };
 }
 
 function clampStrength(value: number): number {

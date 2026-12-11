@@ -56,7 +56,12 @@ export function buildLifeChronicle(
         (e.payload.personId === person.id || e.payload.otherId === person.id),
     )
     .slice()
-    .sort((a, b) => a.year - b.year || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        a.year - b.year ||
+        (a.season ?? 3) - (b.season ?? 3) ||
+        a.id.localeCompare(b.id),
+    );
 
   const stops: LifeStop[] = [];
   const moveEvents = events.filter(
