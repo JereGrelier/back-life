@@ -32,7 +32,8 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - name: Build web (Pages base)
-        run: pnpm --filter @back-life/web build
+        # `...` builds workspace deps first (dist JS); types resolve from src.
+        run: pnpm --filter @back-life/web... build
         env:
           # Project site: https://<user>.github.io/back-life/
           BASE_PATH: /back-life/
