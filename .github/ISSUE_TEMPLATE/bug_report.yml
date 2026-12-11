@@ -1,0 +1,90 @@
+name: Bug report
+description: Something broken in import, sim, UI, or tests
+title: "bug: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. Please search existing issues first.
+        Security problems → [SECURITY.md](https://github.com/JereGrelier/back-life/blob/main/SECURITY.md) (no public issue).
+  - type: textarea
+    id: summary
+    attributes:
+      label: Summary
+      description: One or two sentences describing the failure.
+      placeholder: e.g. Stepping the sim freezes the journal after year 12 on a large .map
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Steps to reproduce
+      description: Minimal steps from a clean session if possible.
+      placeholder: |
+        1. pnpm --filter @back-life/web dev
+        2. Load fixture / import .map
+        3. …
+      value: |
+        1.
+        2.
+        3.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include console errors / stack traces if any (no secrets).
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      multiple: true
+      options:
+        - fmg-import
+        - sim-core
+        - agents
+        - web UI / map
+        - SettleMaker / burg plan
+        - persistence / IndexedDB
+        - CI / tooling
+        - docs
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Commit / branch
+      description: `git rev-parse --short HEAD` or release tag.
+      placeholder: e.g. e143531 or feat/…
+    validations:
+      required: false
+  - type: dropdown
+    id: os
+    attributes:
+      label: Environment
+      options:
+        - macOS
+        - Linux
+        - Windows
+        - Other / N/A
+    validations:
+      required: false
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Checks
+      options:
+        - label: I ran `pnpm test` (or the relevant package tests) when applicable
+          required: false
+        - label: This is not a security disclosure (those go through SECURITY.md)
+          required: true
