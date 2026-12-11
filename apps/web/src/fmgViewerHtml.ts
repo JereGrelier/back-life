@@ -86,8 +86,59 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     #backlife-flash,
     #backlife-heat,
     #backlife-labels,
-    #backlife-itinerary {
+    #backlife-itinerary,
+    #backlife-routes,
+    #backlife-frontier,
+    #backlife-cohort,
+    #backlife-badges {
       pointer-events: none;
+    }
+    #backlife-routes .route {
+      fill: none;
+      stroke: #e8eef4;
+      stroke-width: 1.4;
+      stroke-linecap: round;
+      stroke-linejoin: round;
+      opacity: 0.55;
+    }
+    #backlife-routes .route.roads { stroke: #d4a35c; opacity: 0.7; }
+    #backlife-routes .route.trails { stroke: #9aabbc; stroke-dasharray: 4 3; opacity: 0.55; }
+    #backlife-routes .route.searoutes { stroke: #5eb8c7; stroke-dasharray: 6 4; opacity: 0.6; }
+    #backlife-frontier .frontier {
+      fill: #d94a3c;
+      fill-opacity: 0.28;
+      stroke: #f0c24b;
+      stroke-width: 1.6;
+      stroke-dasharray: 3 2;
+    }
+    #backlife-cohort .cohort-pin {
+      fill: #1e2d3d;
+      stroke: #5eb8c7;
+      stroke-width: 1.6;
+    }
+    #backlife-cohort .cohort-pin.followed {
+      fill: #7cbc6e;
+      stroke: #e8eef4;
+    }
+    #backlife-cohort .cohort-count {
+      font-family: "IBM Plex Sans", system-ui, sans-serif;
+      font-size: 8px;
+      font-weight: 700;
+      text-anchor: middle;
+      dominant-baseline: central;
+      fill: #e8eef4;
+      pointer-events: none;
+    }
+    #backlife-cohort .cohort-count.followed { fill: #121a24; }
+    #backlife-badges .badge-port {
+      fill: #5eb8c7;
+      stroke: #121a24;
+      stroke-width: 0.8;
+    }
+    #backlife-badges .badge-fort {
+      fill: #d4a35c;
+      stroke: #121a24;
+      stroke-width: 0.8;
     }
     #backlife-itinerary .life-path {
       fill: none;
@@ -225,7 +276,19 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let burgsLayer = null;
     let flashLayer = null;
     let labelsLayer = null;
+    let routesLayer = null;
+    let frontierLayer = null;
+    let cohortLayer = null;
+    let badgesLayer = null;
     let heatVisible = true;
+    let routesVisible = false;
+    let frontierVisible = true;
+    let routePolylines = [];
+    let frontierDots = [];
+    let cohortPins = [];
+    let burgBadges = [];
+    let cellRadiusCache = 8;
+    const BADGE_MIN_ZOOM = 3.2;
     let burgLabels = [];
     let populationRate = 1000;
     let labelNodes = [];
@@ -252,7 +315,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       border_shift: "#f0c24b",
       boom: "#3cb371",
       decline: "#8b5a2b",
-      plague: "#6b3fa0"
+      plague: "#6b3fa0",
+      famine: "#c4843a",
+      growth: "#5a9e6f",
+      peace: "#6a8fd4",
+      life: "#5eb8c7"
     };
 
     function readMapSize() {
@@ -389,7 +456,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         | (z >= GLYPH_TIER_MIN.hall ? 64 : 0)
         | (z >= GLYPH_TIER_MIN.house ? 128 : 0)
         | (z >= GLYPH_TIER_MIN.hut ? 256 : 0)
-        | (z >= HEAT_MIN_ZOOM ? 512 : 0);
+        | (z >= HEAT_MIN_ZOOM ? 512 : 0)
+        | (z >= BADGE_MIN_ZOOM ? 1024 : 0);
     }
 
     function syncLod() {
@@ -406,6 +474,9 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
       if (heatLayer) {
         heatLayer.style.display = heatVisible && zoom >= HEAT_MIN_ZOOM ? "" : "none";
+      }
+      if (badgesLayer) {
+        badgesLayer.style.display = zoom >= BADGE_MIN_ZOOM ? "" : "none";
       }
     }
 
@@ -473,21 +544,33 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       if (overlayRoot && overlayRoot.isConnected) return overlayRoot;
       overlayRoot = document.createElementNS(NS, "g");
       overlayRoot.setAttribute("id", "backlife-overlay");
-      // z-order: heat → ownership → burgs → flash
+      // z-order: heat → routes → frontier → ownership → burgs → badges → cohort → itinerary → flash
       heatLayer = document.createElementNS(NS, "g");
       heatLayer.setAttribute("id", "backlife-heat");
+      routesLayer = document.createElementNS(NS, "g");
+      routesLayer.setAttribute("id", "backlife-routes");
+      frontierLayer = document.createElementNS(NS, "g");
+      frontierLayer.setAttribute("id", "backlife-frontier");
       ownershipLayer = document.createElementNS(NS, "g");
       ownershipLayer.setAttribute("data-layer", "ownership");
       burgsLayer = document.createElementNS(NS, "g");
       burgsLayer.setAttribute("data-layer", "burgs");
+      badgesLayer = document.createElementNS(NS, "g");
+      badgesLayer.setAttribute("id", "backlife-badges");
+      cohortLayer = document.createElementNS(NS, "g");
+      cohortLayer.setAttribute("id", "backlife-cohort");
       flashLayer = document.createElementNS(NS, "g");
       flashLayer.setAttribute("id", "backlife-flash");
       itineraryLayer = document.createElementNS(NS, "g");
       itineraryLayer.setAttribute("id", "backlife-itinerary");
       overlayRoot.appendChild(heatLayer);
+      overlayRoot.appendChild(routesLayer);
+      overlayRoot.appendChild(frontierLayer);
       overlayRoot.appendChild(ownershipLayer);
-      overlayRoot.appendChild(itineraryLayer);
       overlayRoot.appendChild(burgsLayer);
+      overlayRoot.appendChild(badgesLayer);
+      overlayRoot.appendChild(cohortLayer);
+      overlayRoot.appendChild(itineraryLayer);
       overlayRoot.appendChild(flashLayer);
       svg.appendChild(overlayRoot);
       if (labelsLayer) svg.appendChild(labelsLayer);
@@ -846,7 +929,112 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       syncLod();
     }
 
+    function applyRoutes() {
+      ensureOverlay();
+      if (!routesLayer) return;
+      routesLayer.innerHTML = "";
+      routesLayer.style.display = routesVisible ? "" : "none";
+      if (svg) {
+        if (routesVisible) svg.classList.add("backlife-routes-on");
+        else svg.classList.remove("backlife-routes-on");
+      }
+      if (!routesVisible) return;
+      const list = routePolylines || [];
+      for (let i = 0; i < list.length; i++) {
+        const r = list[i];
+        const pts = r.points || [];
+        if (pts.length < 2) continue;
+        let d = "M " + pts[0].x + " " + pts[0].y;
+        for (let j = 1; j < pts.length; j++) d += " L " + pts[j].x + " " + pts[j].y;
+        const path = document.createElementNS(NS, "path");
+        const group = String(r.group || "roads").toLowerCase();
+        path.setAttribute("class", "route " + group);
+        path.setAttribute("d", d);
+        routesLayer.appendChild(path);
+      }
+    }
+
+    function applyFrontier() {
+      ensureOverlay();
+      if (!frontierLayer) return;
+      frontierLayer.innerHTML = "";
+      frontierLayer.style.display = frontierVisible ? "" : "none";
+      if (!frontierVisible) return;
+      const r = Math.max(4, cellRadiusCache * 0.85);
+      const list = frontierDots || [];
+      for (let i = 0; i < list.length; i++) {
+        const f = list[i];
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("class", "frontier");
+        c.setAttribute("cx", String(f.x));
+        c.setAttribute("cy", String(f.y));
+        c.setAttribute("r", String(r));
+        frontierLayer.appendChild(c);
+      }
+    }
+
+    function applyCohort() {
+      ensureOverlay();
+      if (!cohortLayer) return;
+      cohortLayer.innerHTML = "";
+      const list = cohortPins || [];
+      for (let i = 0; i < list.length; i++) {
+        const p = list[i];
+        const g = document.createElementNS(NS, "g");
+        const followed = !!p.followed;
+        const c = document.createElementNS(NS, "circle");
+        c.setAttribute("class", "cohort-pin" + (followed ? " followed" : ""));
+        c.setAttribute("cx", String(p.x));
+        c.setAttribute("cy", String(p.y));
+        c.setAttribute("r", followed ? "7" : "5.5");
+        g.appendChild(c);
+        if (p.count > 0) {
+          const t = document.createElementNS(NS, "text");
+          t.setAttribute("class", "cohort-count" + (followed ? " followed" : ""));
+          t.setAttribute("x", String(p.x));
+          t.setAttribute("y", String(p.y));
+          t.textContent = p.count > 9 ? "9+" : String(p.count);
+          g.appendChild(t);
+        }
+        cohortLayer.appendChild(g);
+      }
+    }
+
+    function applyBadges() {
+      ensureOverlay();
+      if (!badgesLayer) return;
+      badgesLayer.innerHTML = "";
+      badgesLayer.style.display = zoom >= BADGE_MIN_ZOOM ? "" : "none";
+      const list = burgBadges || [];
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        let ox = 0;
+        if (b.port) {
+          const c = document.createElementNS(NS, "circle");
+          c.setAttribute("class", "badge-port");
+          c.setAttribute("cx", String(b.x + 7 + ox));
+          c.setAttribute("cy", String(b.y - 7));
+          c.setAttribute("r", "3.2");
+          badgesLayer.appendChild(c);
+          ox += 7;
+        }
+        if (b.fort) {
+          const r = document.createElementNS(NS, "rect");
+          r.setAttribute("class", "badge-fort");
+          r.setAttribute("x", String(b.x + 4.5 + ox));
+          r.setAttribute("y", String(b.y - 10));
+          r.setAttribute("width", "5.5");
+          r.setAttribute("height", "5.5");
+          r.setAttribute("rx", "0.8");
+          badgesLayer.appendChild(r);
+        }
+      }
+      lodKey = -1;
+      syncLod();
+    }
+
     function applyDelta(data) {
+      if (Number.isFinite(data.cellRadius)) cellRadiusCache = Number(data.cellRadius);
       applyHeat(data.heat, data.cellRadius);
       applyOwnership(data);
       if (data.burgVisuals && data.burgVisuals.length) {
@@ -855,6 +1043,22 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         hasGlyphs = false;
         setFmgIconsHidden(false);
         applyBurgs(data.burgs);
+      }
+      if (data.frontier) {
+        frontierDots = data.frontier;
+        applyFrontier();
+      }
+      if (data.cohort) {
+        cohortPins = data.cohort;
+        applyCohort();
+      }
+      if (data.badges) {
+        burgBadges = data.badges;
+        applyBadges();
+      }
+      if (data.routes) {
+        routePolylines = data.routes;
+        applyRoutes();
       }
       const flashes = data.flashes || [];
       for (let i = 0; i < flashes.length; i++) {
@@ -930,12 +1134,34 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         setHeatVisible(!!data.on);
         return;
       }
+      if (data.type === "back-life-routes-toggle") {
+        routesVisible = !!data.on;
+        applyRoutes();
+        return;
+      }
+      if (data.type === "back-life-frontier-toggle") {
+        frontierVisible = !!data.on;
+        applyFrontier();
+        return;
+      }
       if (data.type === "back-life-burg-labels") {
         setBurgLabels(data.labels, data.populationRate);
         return;
       }
       if (data.type === "back-life-world-delta") {
         applyDelta(data);
+        return;
+      }
+      if (data.type === "back-life-overlays") {
+        if (Number.isFinite(data.cellRadius)) cellRadiusCache = Number(data.cellRadius);
+        if (data.frontier) frontierDots = data.frontier;
+        if (data.cohort) cohortPins = data.cohort;
+        if (data.badges) burgBadges = data.badges;
+        if (data.routes) routePolylines = data.routes;
+        applyFrontier();
+        applyCohort();
+        applyBadges();
+        applyRoutes();
         return;
       }
       if (data.type === "back-life-itinerary") {

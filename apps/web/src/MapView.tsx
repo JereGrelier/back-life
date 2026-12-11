@@ -1,8 +1,15 @@
-import type { PathPoint, World } from "@back-life/shared";
+import type { PathPoint, Person, World } from "@back-life/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildBurgLabels } from "./burgLabels";
 import type { MapFocus } from "./eventFocus";
+import type { FollowTarget } from "./follow";
 import { buildFmgViewerHtml } from "./fmgViewerHtml";
+import {
+  buildBurgBadges,
+  buildCohortPins,
+  buildFrontierDots,
+  buildRoutePolylines,
+} from "./mapOverlays";
 import {
   burgOverlayRadius,
   buildHeatLayer,
@@ -46,22 +53,30 @@ interface PendingDelta {
 
 interface MapViewProps {
   world: World;
+  agents: readonly Person[];
+  follow: FollowTarget;
   focus: MapFocus | null;
   itinerary?: ItineraryOverlay | null;
   heatmapEnabled: boolean;
   driftEnabled: boolean;
   glyphsEnabled: boolean;
+  routesEnabled: boolean;
+  frontierEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
   onEventSelect: (eventId: string) => void;
 }
 
 export function MapView({
   world,
+  agents,
+  follow,
   focus,
   itinerary = null,
   heatmapEnabled,
   driftEnabled,
   glyphsEnabled,
+  routesEnabled,
+  frontierEnabled,
   onBurgSelect,
   onEventSelect,
 }: MapViewProps) {
@@ -71,11 +86,15 @@ export function MapView({
         mapSvg={world.mapSvg}
         title={world.meta.mapName}
         world={world}
+        agents={agents}
+        follow={follow}
         focus={focus}
         itinerary={itinerary}
         heatmapEnabled={heatmapEnabled}
         driftEnabled={driftEnabled}
         glyphsEnabled={glyphsEnabled}
+        routesEnabled={routesEnabled}
+        frontierEnabled={frontierEnabled}
         onBurgSelect={onBurgSelect}
         onEventSelect={onEventSelect}
       />
@@ -84,9 +103,13 @@ export function MapView({
   return (
     <CellFallbackMap
       world={world}
+      agents={agents}
+      follow={follow}
       focus={focus}
       itinerary={itinerary}
       heatmapEnabled={heatmapEnabled}
+      routesEnabled={routesEnabled}
+      frontierEnabled={frontierEnabled}
       onBurgSelect={onBurgSelect}
       onEventSelect={onEventSelect}
     />
@@ -97,22 +120,30 @@ function FmgSvgFrame({
   mapSvg,
   title,
   world,
+  agents,
+  follow,
   focus,
   itinerary,
   heatmapEnabled,
   driftEnabled,
   glyphsEnabled,
+  routesEnabled,
+  frontierEnabled,
   onBurgSelect,
   onEventSelect,
 }: {
   mapSvg: string;
   title: string;
   world: World;
+  agents: readonly Person[];
+  follow: FollowTarget;
   focus: MapFocus | null;
   itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;
   driftEnabled: boolean;
   glyphsEnabled: boolean;
+  routesEnabled: boolean;
+  frontierEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
   onEventSelect: (eventId: string) => void;
 }) {
@@ -298,6 +329,45 @@ function FmgSvgFrame({
 
   useEffect(() => {
     if (!ready) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "back-life-routes-toggle", on: routesEnabled },
+      "*",
+    );
+  }, [routesEnabled, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    iframeRef.current?.contentWindow?.postMessage(
+      { type: "back-life-frontier-toggle", on: frontierEnabled },
+      "*",
+    );
+  }, [frontierEnabled, ready]);
+
+  useEffect(() => {
+    if (!ready) return;
+    const win = iframeRef.current?.contentWindow;
+    if (!win) return;
+    const cellRadius = cellOverlayRadius(
+      world.meta.graphWidth,
+      world.meta.graphHeight,
+      world.cells.length,
+    );
+    win.postMessage(
+      {
+        type: "back-life-overlays",
+        cellRadius,
+        cohort: buildCohortPins(world, agents, follow),
+        badges: buildBurgBadges(world),
+        frontier: frontierEnabled ? buildFrontierDots(world) : [],
+        // FMG SVG already has [data-layer=routes]; CSS class emphasizes them.
+        routes: [],
+      },
+      "*",
+    );
+  }, [ready, world, agents, follow, frontierEnabled]);
+
+  useEffect(() => {
+    if (!ready) return;
     const win = iframeRef.current?.contentWindow;
     if (!win) return;
     // Names/coords are stable for a map; skip per-tick resends during Play.
@@ -329,16 +399,24 @@ function FmgSvgFrame({
 
 function CellFallbackMap({
   world,
+  agents,
+  follow,
   focus,
   itinerary,
   heatmapEnabled,
+  routesEnabled,
+  frontierEnabled,
   onBurgSelect,
   onEventSelect,
 }: {
   world: World;
+  agents: readonly Person[];
+  follow: FollowTarget;
   focus: MapFocus | null;
   itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;
+  routesEnabled: boolean;
+  frontierEnabled: boolean;
   onBurgSelect: (burgId: number | null) => void;
   onEventSelect: (eventId: string) => void;
 }) {
@@ -347,6 +425,19 @@ function CellFallbackMap({
   const cellRadius = cellOverlayRadius(width, height, world.cells.length);
   const flashes = useFallbackFlashes(world);
   const heat = heatmapEnabled ? buildHeatLayer(world) : [];
+  const cohort = useMemo(
+    () => buildCohortPins(world, agents, follow),
+    [world, agents, follow],
+  );
+  const badges = useMemo(() => buildBurgBadges(world), [world]);
+  const frontier = useMemo(
+    () => (frontierEnabled ? buildFrontierDots(world) : []),
+    [world, frontierEnabled],
+  );
+  const routes = useMemo(
+    () => (routesEnabled ? buildRoutePolylines(world) : []),
+    [world, routesEnabled],
+  );
 
   return (
     <div className="map-frame">
@@ -392,6 +483,40 @@ function CellFallbackMap({
               opacity={0.32}
             />
           ))}
+        {routes.map((route) => {
+          if (route.points.length < 2) return null;
+          const d = route.points
+            .map((p, i) => `${i === 0 ? "M" : "L"} ${p.x} ${p.y}`)
+            .join(" ");
+          const group = route.group.toLowerCase();
+          const stroke =
+            group === "searoutes" ? "#5eb8c7" : group === "trails" ? "#9aabbc" : "#d4a35c";
+          return (
+            <path
+              key={`route-${route.id}`}
+              d={d}
+              fill="none"
+              stroke={stroke}
+              strokeWidth={1.4}
+              strokeOpacity={0.7}
+              strokeDasharray={group === "roads" ? undefined : "5 4"}
+              strokeLinecap="round"
+            />
+          );
+        })}
+        {frontier.map((f) => (
+          <circle
+            key={`frontier-${f.cellId}`}
+            cx={f.x}
+            cy={f.y}
+            r={cellRadius * 0.85}
+            fill="#d94a3c"
+            fillOpacity={0.28}
+            stroke="#f0c24b"
+            strokeWidth={1.6}
+            strokeDasharray="3 2"
+          />
+        ))}
         {world.burgs.map((burg) => {
           const color = stateColor.get(burg.stateId) ?? "#666";
           const r = burgOverlayRadius(burg.population, burg.capital);
@@ -427,6 +552,50 @@ function CellFallbackMap({
             </g>
           );
         })}
+        {badges.map((b) => (
+          <g key={`badge-${b.burgId}`}>
+            {b.port ? (
+              <circle cx={b.x + 7} cy={b.y - 7} r={3.2} fill="#5eb8c7" stroke="#121a24" strokeWidth={0.8} />
+            ) : null}
+            {b.fort ? (
+              <rect
+                x={b.x + (b.port ? 11.5 : 4.5)}
+                y={b.y - 10}
+                width={5.5}
+                height={5.5}
+                rx={0.8}
+                fill="#d4a35c"
+                stroke="#121a24"
+                strokeWidth={0.8}
+              />
+            ) : null}
+          </g>
+        ))}
+        {cohort.map((pin) => (
+          <g key={`cohort-${pin.burgId}`}>
+            <circle
+              cx={pin.x}
+              cy={pin.y}
+              r={pin.followed ? 7 : 5.5}
+              fill={pin.followed ? "#7cbc6e" : "#1e2d3d"}
+              stroke={pin.followed ? "#e8eef4" : "#5eb8c7"}
+              strokeWidth={1.6}
+            />
+            {pin.count > 0 ? (
+              <text
+                x={pin.x}
+                y={pin.y}
+                textAnchor="middle"
+                dominantBaseline="central"
+                fontSize={8}
+                fontWeight={700}
+                fill={pin.followed ? "#121a24" : "#e8eef4"}
+              >
+                {pin.count > 9 ? "9+" : pin.count}
+              </text>
+            ) : null}
+          </g>
+        ))}
         {flashes.map((flash, i) => (
           <FallbackFlash
             key={`${flash.eventId}-${i}`}
@@ -517,6 +686,10 @@ const FALLBACK_FLASH_COLORS: Record<EventFlash["kind"], string> = {
   boom: "#3cb371",
   decline: "#8b5a2b",
   plague: "#6b3fa0",
+  famine: "#c4843a",
+  growth: "#5a9e6f",
+  peace: "#6a8fd4",
+  life: "#5eb8c7",
 };
 
 function useFallbackFlashes(world: World): EventFlash[] {

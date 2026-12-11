@@ -67,6 +67,13 @@ export const FMG_DISPLAY_CSS = `
   fill: none;
 }
 
+/* Emphasize FMG roads when the Routes calque is on. */
+svg.backlife-routes-on [data-layer="routes"] {
+  stroke-opacity: 0.95;
+  stroke-width: 1.65;
+  filter: drop-shadow(0 0 1.2px rgba(232, 238, 244, 0.55));
+}
+
 [data-layer="states"] > [data-group="statesHalo"] {
   fill: none;
   stroke-linecap: round;

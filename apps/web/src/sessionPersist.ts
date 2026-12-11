@@ -23,6 +23,8 @@ export interface SessionPrefs {
   readonly heatmapEnabled: boolean;
   readonly driftEnabled: boolean;
   readonly glyphsEnabled: boolean;
+  readonly routesEnabled: boolean;
+  readonly frontierEnabled: boolean;
   readonly pauseOnAlert: boolean;
   readonly speed: 1 | 5 | 20;
   readonly theme: UiTheme;
@@ -48,6 +50,8 @@ export const DEFAULT_PREFS: SessionPrefs = {
   heatmapEnabled: true,
   driftEnabled: true,
   glyphsEnabled: true,
+  routesEnabled: true,
+  frontierEnabled: true,
   pauseOnAlert: true,
   speed: 5,
   theme: "dark",
@@ -245,6 +249,10 @@ function normalizePrefs(raw: Partial<SessionPrefs> | undefined): SessionPrefs {
     heatmapEnabled: Boolean(merged.heatmapEnabled),
     driftEnabled: Boolean(merged.driftEnabled),
     glyphsEnabled: Boolean(merged.glyphsEnabled),
+    routesEnabled:
+      merged.routesEnabled === undefined ? true : Boolean(merged.routesEnabled),
+    frontierEnabled:
+      merged.frontierEnabled === undefined ? true : Boolean(merged.frontierEnabled),
     pauseOnAlert: Boolean(merged.pauseOnAlert),
     speed,
     theme,

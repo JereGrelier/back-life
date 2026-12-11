@@ -63,6 +63,8 @@ export function App() {
   const [heatmapEnabled, setHeatmapEnabled] = useState(DEFAULT_PREFS.heatmapEnabled);
   const [driftEnabled, setDriftEnabled] = useState(DEFAULT_PREFS.driftEnabled);
   const [glyphsEnabled, setGlyphsEnabled] = useState(DEFAULT_PREFS.glyphsEnabled);
+  const [routesEnabled, setRoutesEnabled] = useState(DEFAULT_PREFS.routesEnabled);
+  const [frontierEnabled, setFrontierEnabled] = useState(DEFAULT_PREFS.frontierEnabled);
   const [pauseOnAlert, setPauseOnAlert] = useState(DEFAULT_PREFS.pauseOnAlert);
   const [theme, setTheme] = useState<UiTheme>(DEFAULT_PREFS.theme);
   const [kindFilter, setKindFilter] = useState<KindFilter>("all");
@@ -102,11 +104,22 @@ export function App() {
       heatmapEnabled,
       driftEnabled,
       glyphsEnabled,
+      routesEnabled,
+      frontierEnabled,
       pauseOnAlert,
       speed,
       theme,
     }),
-    [heatmapEnabled, driftEnabled, glyphsEnabled, pauseOnAlert, speed, theme],
+    [
+      heatmapEnabled,
+      driftEnabled,
+      glyphsEnabled,
+      routesEnabled,
+      frontierEnabled,
+      pauseOnAlert,
+      speed,
+      theme,
+    ],
   );
 
   useEffect(() => {
@@ -380,6 +393,8 @@ export function App() {
     setHeatmapEnabled(next.heatmapEnabled);
     setDriftEnabled(next.driftEnabled);
     setGlyphsEnabled(next.glyphsEnabled);
+    setRoutesEnabled(next.routesEnabled);
+    setFrontierEnabled(next.frontierEnabled);
     setPauseOnAlert(next.pauseOnAlert);
     setSpeed(next.speed);
     setTheme(next.theme);
@@ -757,6 +772,26 @@ export function App() {
             >
               Glyphs
             </button>
+            <button
+              type="button"
+              className={routesEnabled ? "is-active" : undefined}
+              aria-pressed={routesEnabled}
+              disabled={!world}
+              title="Routes FMG / overlay"
+              onClick={() => setRoutesEnabled((on) => !on)}
+            >
+              Routes
+            </button>
+            <button
+              type="button"
+              className={frontierEnabled ? "is-active" : undefined}
+              aria-pressed={frontierEnabled}
+              disabled={!world}
+              title="Cellules war / border_shift de l’année"
+              onClick={() => setFrontierEnabled((on) => !on)}
+            >
+              Frontières
+            </button>
           </div>
 
           <details className="file-menu">
@@ -833,11 +868,15 @@ export function App() {
             <div className="map-stack">
               <MapView
                 world={world}
+                agents={agents}
+                follow={follow}
                 focus={focus}
                 itinerary={itinerary}
                 heatmapEnabled={heatmapEnabled}
                 driftEnabled={driftEnabled}
                 glyphsEnabled={glyphsEnabled}
+                routesEnabled={routesEnabled}
+                frontierEnabled={frontierEnabled}
                 onBurgSelect={selectBurg}
                 onEventSelect={selectEventById}
               />
