@@ -32,7 +32,7 @@ export function InspectPanel({
         : `Fiche ${data.person.name}`;
 
   return (
-    <div className="burg-inspect" role="dialog" aria-label={label}>
+    <div className="burg-inspect" role="region" aria-label={label}>
       {data.kind === "burg" ? (
         <BurgBody
           data={data}
