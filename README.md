@@ -66,7 +66,8 @@ Si tu sers une version modifiée en réseau (ex. GitHub Pages), tu dois proposer
 - **A (fait)** : rescale selon pop / richesse / capitale
 - **B (fait)** : glyphs simples (hut → house → hall → keep → palace)
 - **C / B4 S1 (fait)** : silhouettes 2.5D oblique (ombre + murs + toit) sur les 5 tiers
-- **B4 S2+ (futur)** : pack multi-sprites / SettleMaker footprints — hors scope POC
+- **B4 S2 (fait)** : flags FMG (`port`/`temple`/`citadel`/`walls`/`shanty`) × 4 kits culture
+- **B4 S3 (futur)** : SettleMaker footprints sur la carte — hors scope POC
 
 ## Fiche burg (MVP P1)
 
@@ -77,7 +78,7 @@ Onglet **Fiche** (panneau ancré) : stats, habitabilité cellule hôte, **plan S
 | B1 | Plan schématique / mesh (SettleMaker) | **Fait** | Worker + cache IndexedDB ; seed = `mapSeed|burgId` |
 | B2 | Écran / route dédiée « détail burg » | Partiel | Pass B : fiche ancrée (onglets) ; deep-link / pages = Pass A |
 | B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | **Fait** | Beats arrivée/départ + chronique partagée follow |
-| B4 | Sprites 2.5D bâtiments (= C ci-dessus) | **S1 fait** | S1 = 5 tiers oblique ; S2+ pack / footprints = futur |
+| B4 | Sprites 2.5D bâtiments (= C ci-dessus) | **S2 fait** | S1 tiers ; S2 flags × kits culture ; S3 footprints = futur |
 
 ## Évolutions différées (post-P1)
 
@@ -92,4 +93,4 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue tour par tour (UI) | No produit | Pivot Sims — hors contrat observer |
 
-O1–O4, B3 et B4 S1 faits. Restant : **B4 S2+** (pack sprites) ; B2 reste No sans saturation de la fiche.
+O1–O4, B3 et B4 S1–S2 faits. Restant : **B4 S3** (footprints) ; B2 reste No sans saturation de la fiche.

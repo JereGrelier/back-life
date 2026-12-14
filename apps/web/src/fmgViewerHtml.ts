@@ -1,11 +1,11 @@
-import { BURG_GLYPH_PARTS } from "./burgGlyph";
+import { allGlyphSymbolParts } from "./burgGlyph";
 import { BURG_LABEL_TIER_MIN_ZOOM } from "./burgLabels";
 import { FMG_DISPLAY_CSS } from "./fmgDisplayCss";
 
 /** Build a standalone HTML document that pan/zooms an FMG SVG + live overlay. */
 export function buildFmgViewerHtml(mapSvg: string, title: string): string {
   const tierMinZoom = JSON.stringify(BURG_LABEL_TIER_MIN_ZOOM);
-  const glyphParts = JSON.stringify(BURG_GLYPH_PARTS);
+  const glyphParts = JSON.stringify(allGlyphSymbolParts());
   return `<!DOCTYPE html>
 <html lang="fr">
 <head>
@@ -297,11 +297,23 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     let labelFont = 7;
     let glyphNodes = [];
     let lodKey = -1;
-    let glyphDefsReady = false;
+    let glyphDefsEl = null;
+    const registeredGlyphs = new Set();
     const ownershipNodes = new Map();
     const TIER_MIN_ZOOM = ${tierMinZoom};
     const GLYPH_PARTS = ${glyphParts};
-    const GLYPH_TIER_MIN = { palace: 1, keep: 2.5, hall: 3.8, house: 6.5, hut: 10 };
+    const GLYPH_TIER_MIN = {
+      palace: 1,
+      keep: 2.5,
+      citadel: 2.5,
+      hall: 3.8,
+      temple: 3.8,
+      port: 3.8,
+      walls: 3.8,
+      house: 6.5,
+      hut: 10,
+      shanty: 10
+    };
     const HEAT_MIN_ZOOM = 2.4;
     const MIN_ZOOM = 0.6;
     const MAX_ZOOM = 24;
@@ -456,7 +468,12 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         | (z >= GLYPH_TIER_MIN.house ? 128 : 0)
         | (z >= GLYPH_TIER_MIN.hut ? 256 : 0)
         | (z >= HEAT_MIN_ZOOM ? 512 : 0)
-        | (z >= BADGE_MIN_ZOOM ? 1024 : 0);
+        | (z >= BADGE_MIN_ZOOM ? 1024 : 0)
+        | (z >= GLYPH_TIER_MIN.citadel ? 2048 : 0)
+        | (z >= GLYPH_TIER_MIN.temple ? 4096 : 0)
+        | (z >= GLYPH_TIER_MIN.port ? 8192 : 0)
+        | (z >= GLYPH_TIER_MIN.walls ? 16384 : 0)
+        | (z >= GLYPH_TIER_MIN.shanty ? 32768 : 0);
     }
 
     function syncLod() {
@@ -880,29 +897,42 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       }
     }
 
-    function ensureGlyphDefs() {
-      if (!svg || glyphDefsReady) return;
+    function ensureGlyphDefsRoot() {
+      if (!svg) return null;
+      if (glyphDefsEl && glyphDefsEl.isConnected) return glyphDefsEl;
       let defs = svg.querySelector("#backlife-glyph-defs");
       if (!defs) {
         defs = document.createElementNS(NS, "defs");
         defs.setAttribute("id", "backlife-glyph-defs");
-        const tiers = Object.keys(GLYPH_PARTS);
-        for (let i = 0; i < tiers.length; i++) {
-          const tier = tiers[i];
-          const sym = document.createElementNS(NS, "symbol");
-          sym.setAttribute("id", "bl-glyph-" + tier);
-          sym.setAttribute("overflow", "visible");
-          appendGlyphParts(sym, GLYPH_PARTS[tier]);
-          defs.appendChild(sym);
-        }
         svg.insertBefore(defs, svg.firstChild);
       }
-      glyphDefsReady = true;
+      glyphDefsEl = defs;
+      return defs;
+    }
+
+    function ensureGlyphSymbol(keyKit) {
+      if (!keyKit || registeredGlyphs.has(keyKit)) return keyKit;
+      let parts = GLYPH_PARTS[keyKit];
+      let id = keyKit;
+      if (!parts) {
+        const tier = String(keyKit).split("-")[0] || "hut";
+        id = tier + "-generic";
+        parts = GLYPH_PARTS[id];
+        if (!parts || registeredGlyphs.has(id)) return id;
+      }
+      const defs = ensureGlyphDefsRoot();
+      if (!defs) return id;
+      const sym = document.createElementNS(NS, "symbol");
+      sym.setAttribute("id", "bl-glyph-" + id);
+      sym.setAttribute("overflow", "visible");
+      appendGlyphParts(sym, parts);
+      defs.appendChild(sym);
+      registeredGlyphs.add(id);
+      return id;
     }
 
     function applyBurgVisuals(visuals) {
       ensureOverlay();
-      ensureGlyphDefs();
       burgsLayer.innerHTML = "";
       glyphNodes = [];
       const list = visuals || [];
@@ -914,19 +944,22 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       for (let i = 0; i < list.length; i++) {
         const v = list[i];
         const tier = v.tier || "hut";
+        const kit = v.kit || "generic";
+        const keyKit = ensureGlyphSymbol(tier + "-" + kit);
         const s = Math.max(0.2, Number(v.s) || 1);
         const min = Number(GLYPH_TIER_MIN[tier]) || GLYPH_TIER_MIN.hut;
         const u = document.createElementNS(NS, "use");
-        u.setAttribute("href", "#bl-glyph-" + tier);
-        u.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#bl-glyph-" + tier);
-        u.setAttribute("class", "burg-glyph" + (tier === "palace" ? " palace" : ""));
+        u.setAttribute("href", "#bl-glyph-" + keyKit);
+        u.setAttributeNS("http://www.w3.org/1999/xlink", "href", "#bl-glyph-" + keyKit);
+        const heavy = tier === "palace" || tier === "citadel";
+        u.setAttribute("class", "burg-glyph" + (heavy ? " palace" : ""));
         u.setAttribute(
           "transform",
           "translate(" + v.x + "," + v.y + ") scale(" + (GLYPH_BASE * s) + ")"
         );
         u.setAttribute("fill", "none");
         u.setAttribute("stroke", v.color || "#6b6358");
-        u.setAttribute("stroke-width", tier === "palace" ? "0.11" : "0.08");
+        u.setAttribute("stroke-width", heavy ? "0.11" : "0.08");
         u.setAttribute("stroke-linejoin", "round");
         u.setAttribute("stroke-linecap", "round");
         u.style.display = "none";

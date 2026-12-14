@@ -143,5 +143,5 @@ Preview: open `design-preview.html` in a browser (no build).
 ## Out of scope
 
 - Full dark/light toggle (single dark observer theme)
-- B4 S2+ multi-sprite packs / SettleMaker map footprints (S1 oblique glyphs are in)
+- B4 S3 SettleMaker map footprints (S1–S2 glyphs / flags / culture kits are in)
 - Redesigning FMG SVG internals
