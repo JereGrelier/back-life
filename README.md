@@ -76,7 +76,7 @@ Onglet **Fiche** (panneau ancré) : stats, habitabilité cellule hôte, **plan S
 | ID | Sujet | Stance | Notes |
 |----|--------|--------|-------|
 | B1 | Plan schématique / mesh (SettleMaker) | **Fait** | Worker + cache IndexedDB ; seed = `mapSeed|burgId` |
-| B2 | Écran / route dédiée « détail burg » | Partiel | Pass B : fiche ancrée (onglets) ; deep-link / pages = Pass A |
+| B2 | Écran / route dédiée « détail burg » | **Pass A fait** | `#burg=<id>` + fiche plein écran mobile ; Pass B = fiche ancrée |
 | B3 | Chronique burg analogue à `LifePanel` (itinéraire ville) | **Fait** | Beats arrivée/départ + chronique partagée follow |
 | B4 | Sprites 2.5D bâtiments (= C ci-dessus) | **S2 fait** | S1 tiers ; S2 flags × kits culture ; S3 footprints = futur |
 
@@ -93,4 +93,4 @@ Conservées volontairement hors scope. Ne pas implémenter en bloc — rouvrir s
 | — | Jour monde entier | No | Redesign règles + explosion snapshots |
 | — | Combat / dialogue tour par tour (UI) | No produit | Pivot Sims — hors contrat observer |
 
-O1–O4, B3 et B4 S1–S2 faits. Restant : **B4 S3** (footprints) ; B2 reste No sans saturation de la fiche.
+O1–O4, B2 Pass A, B3 et B4 S1–S2 faits. Restant : **B4 S3** (footprints) ; B2 page dédiée hors besoin actuel.

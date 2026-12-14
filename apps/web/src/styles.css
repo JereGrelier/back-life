@@ -546,6 +546,19 @@ button.primary {
   .layout-p1 {
     grid-template-rows: minmax(0, 1fr) minmax(240px, 45%);
   }
+
+  /* B2 Pass A: fiche plein écran — carte masquée tant que l’onglet Fiche a un contenu. */
+  .layout-p1.is-detail-focus {
+    grid-template-rows: minmax(0, 1fr);
+  }
+
+  .layout-p1.is-detail-focus .map-panel {
+    display: none;
+  }
+
+  .layout-p1.is-detail-focus .side-stack {
+    border-left: 0;
+  }
 }
 
 .map-panel,
