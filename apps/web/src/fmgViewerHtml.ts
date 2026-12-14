@@ -73,7 +73,6 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
       display: none !important;
     }
     #backlife-overlay .burg-glyph {
-      fill: #f5f0e6;
       stroke-linejoin: round;
       opacity: 0.96;
     }
@@ -302,13 +301,13 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
     const ownershipNodes = new Map();
     const TIER_MIN_ZOOM = ${tierMinZoom};
     const GLYPH_PARTS = ${glyphParts};
-    const GLYPH_TIER_MIN = { palace: 1, keep: 2.2, hall: 3, house: 5, hut: 8 };
+    const GLYPH_TIER_MIN = { palace: 1, keep: 2.5, hall: 3.8, house: 6.5, hut: 10 };
     const HEAT_MIN_ZOOM = 2.4;
     const MIN_ZOOM = 0.6;
     const MAX_ZOOM = 24;
     const CLICK_PX = 6;
     const HIT_PX = 18;
-    const GLYPH_BASE = 5.2;
+    const GLYPH_BASE = 3.2;
 
     const FLASH_COLORS = {
       war: "#d94a3c",
@@ -859,6 +858,12 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
         if (part.tag === "path") {
           const el = document.createElementNS(NS, "path");
           el.setAttribute("d", part.d);
+          if (part.outline) {
+            el.setAttribute("fill", "none");
+          } else {
+            if (part.fill != null) el.setAttribute("fill", part.fill);
+            el.setAttribute("stroke", "none");
+          }
           if (part.opacity != null) el.setAttribute("opacity", String(part.opacity));
           parent.appendChild(el);
         } else if (part.tag === "rect") {
@@ -867,6 +872,8 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
           el.setAttribute("y", String(part.y));
           el.setAttribute("width", String(part.width));
           el.setAttribute("height", String(part.height));
+          if (part.fill != null) el.setAttribute("fill", part.fill);
+          el.setAttribute("stroke", "none");
           if (part.opacity != null) el.setAttribute("opacity", String(part.opacity));
           parent.appendChild(el);
         }
@@ -917,9 +924,11 @@ export function buildFmgViewerHtml(mapSvg: string, title: string): string {
           "transform",
           "translate(" + v.x + "," + v.y + ") scale(" + (GLYPH_BASE * s) + ")"
         );
-        u.setAttribute("fill", "#f5f0e6");
+        u.setAttribute("fill", "none");
         u.setAttribute("stroke", v.color || "#6b6358");
-        u.setAttribute("stroke-width", tier === "palace" ? "0.16" : "0.12");
+        u.setAttribute("stroke-width", tier === "palace" ? "0.11" : "0.08");
+        u.setAttribute("stroke-linejoin", "round");
+        u.setAttribute("stroke-linecap", "round");
         u.style.display = "none";
         burgsLayer.appendChild(u);
         glyphNodes.push({ el: u, min: min });

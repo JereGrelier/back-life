@@ -16,9 +16,23 @@ describe("burgGlyphTier", () => {
 });
 
 describe("BURG_GLYPH_PARTS", () => {
+  const tiers = ["hut", "house", "hall", "keep", "palace"] as const;
+
   it("defines every tier with at least one shape", () => {
-    for (const tier of ["hut", "house", "hall", "keep", "palace"] as const) {
+    for (const tier of tiers) {
       expect(BURG_GLYPH_PARTS[tier].length).toBeGreaterThan(0);
+    }
+  });
+
+  it("uses 2.5D stacks: ≥4 parts, fills, one outline, opacity per tier", () => {
+    for (const tier of tiers) {
+      const parts = BURG_GLYPH_PARTS[tier];
+      expect(parts.length).toBeGreaterThanOrEqual(4);
+      const outlines = parts.filter((p) => p.tag === "path" && p.outline === true);
+      expect(outlines).toHaveLength(1);
+      const filled = parts.filter((p) => !(p.tag === "path" && p.outline));
+      expect(filled.every((p) => p.fill != null && p.fill.length > 0)).toBe(true);
+      expect(parts.some((p) => p.opacity != null)).toBe(true);
     }
   });
 });

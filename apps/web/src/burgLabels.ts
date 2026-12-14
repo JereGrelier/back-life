@@ -19,13 +19,13 @@ export interface BurgLabel {
 export function burgLabelMinScale(tier: BurgLabelTier): number {
   switch (tier) {
     case "capital":
-      return 1.8;
+      return 2.2;
     case "major":
-      return 3.0;
+      return 4.0;
     case "minor":
-      return 5.0;
+      return 6.5;
     case "hamlet":
-      return 8.0;
+      return 10.0;
   }
 }
 
