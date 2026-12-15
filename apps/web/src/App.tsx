@@ -26,6 +26,7 @@ import { InspectPanel } from "./InspectPanel";
 import { resolveEventFocus, type MapFocus } from "./eventFocus";
 import { buildInspect, type InspectSelection } from "./inspect";
 import { buildBurgChronicle } from "./burgChronicle";
+import { parseBurgDeepLink, syncBurgDeepLink } from "./burgDeepLink";
 import { BurgPanel } from "./BurgPanel";
 import { buildLifeChronicle } from "./lifeChronicle";
 import { LifePanel } from "./LifePanel";
@@ -341,6 +342,37 @@ export function App() {
     },
     [clearInspect, focusOnPoint, openDetailTab],
   );
+
+  const inspectRef = useRef(inspectSelection);
+  inspectRef.current = inspectSelection;
+  const prevInspectKindRef = useRef<InspectSelection["kind"] | null>(null);
+
+  // B2 Pass A: write `#burg=<id>` on burg inspect; clear only when leaving a burg.
+  useEffect(() => {
+    if (!booted) return;
+    const prevKind = prevInspectKindRef.current;
+    prevInspectKindRef.current = inspectSelection?.kind ?? null;
+    if (inspectSelection?.kind === "burg") {
+      syncBurgDeepLink(inspectSelection.id);
+      return;
+    }
+    if (prevKind === "burg") syncBurgDeepLink(null);
+  }, [inspectSelection, booted]);
+
+  // Apply hash on load / manual hashchange (replaceState does not fire this).
+  useEffect(() => {
+    if (!world || !booted) return;
+    const applyHash = () => {
+      const id = parseBurgDeepLink(window.location.hash);
+      if (id == null) return;
+      const cur = inspectRef.current;
+      if (cur?.kind === "burg" && cur.id === id) return;
+      selectBurg(id);
+    };
+    applyHash();
+    window.addEventListener("hashchange", applyHash);
+    return () => window.removeEventListener("hashchange", applyHash);
+  }, [world, booted, selectBurg]);
 
   const selectState = useCallback(
     (stateId: number) => {
@@ -718,6 +750,15 @@ export function App() {
       follow?.kind === "burg" &&
       follow.id === inspectSelection.id);
 
+  const detailFocus =
+    sideTab === "detail" &&
+    Boolean(
+      life ||
+        burgChronicle ||
+        (inspectData &&
+          (inspectData.kind === "state" || inspectData.kind === "person")),
+    );
+
   return (
     <div className="app">
       <header className="topbar">
@@ -877,7 +918,11 @@ export function App() {
       {error ? <div className="error">{error}</div> : null}
 
       {world ? (
-        <div className="layout layout-p1">
+        <div
+          className={
+            detailFocus ? "layout layout-p1 is-detail-focus" : "layout layout-p1"
+          }
+        >
           <section className="map-panel">
             <div className="map-stack">
               <MapView

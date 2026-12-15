@@ -143,5 +143,5 @@ Preview: open `design-preview.html` in a browser (no build).
 ## Out of scope
 
 - Full dark/light toggle (single dark observer theme)
-- New illustration / 2.5D burg sprites (README C / B4)
+- B4 S3 SettleMaker map footprints (S1–S2 glyphs / flags / culture kits are in)
 - Redesigning FMG SVG internals
