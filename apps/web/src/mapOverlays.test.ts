@@ -134,13 +134,13 @@ const agents: Person[] = [
 
 describe("buildCohortPins", () => {
   it("aggregates agents by burg and marks follow", () => {
-    expect(buildCohortPins(world, agents, { kind: "person", id: 100 })).toEqual([
+    expect(buildCohortPins(world, agents, { personIds: [100], burgId: null })).toEqual([
       { burgId: 1, x: 10, y: 10, count: 2, followed: true },
     ]);
   });
 
   it("includes followed burg with zero agents", () => {
-    expect(buildCohortPins(world, [], { kind: "burg", id: 2 })).toEqual([
+    expect(buildCohortPins(world, [], { personIds: [], burgId: 2 })).toEqual([
       { burgId: 2, x: 40, y: 40, count: 0, followed: true },
     ]);
   });

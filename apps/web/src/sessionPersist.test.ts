@@ -1,6 +1,7 @@
 import type { World } from "@back-life/shared";
 import { afterEach, describe, expect, it } from "vitest";
 import { createMemoryKv } from "./kvStore";
+import { EMPTY_FOLLOW } from "./follow";
 import {
   DEFAULT_PREFS,
   loadSession,
@@ -60,7 +61,7 @@ describe("sessionPersist", () => {
       world,
       agents: [],
       roster: [],
-      follow: null,
+      follow: EMPTY_FOLLOW,
       rngState: 99,
     };
     const again = parseSession(serializeSession(snapshot));
@@ -69,7 +70,7 @@ describe("sessionPersist", () => {
     expect(again!.prefs.heatmapEnabled).toBe(true);
     expect(again!.prefs.theme).toBe("dark");
     expect(again!.agents).toEqual([]);
-    expect(again!.follow).toBeNull();
+    expect(again!.follow).toEqual(EMPTY_FOLLOW);
     expect(again!.rngState).toBe(99);
   });
 
@@ -80,7 +81,7 @@ describe("sessionPersist", () => {
         world,
         agents: [],
         roster: [],
-        follow: null,
+        follow: EMPTY_FOLLOW,
         rngState: null,
       }),
     );
@@ -104,6 +105,17 @@ describe("sessionPersist", () => {
     const again = parseSession(legacy);
     expect(again).not.toBeNull();
     expect(again!.agents).toEqual([]);
+  });
+
+  it("migrates legacy single follow shape", () => {
+    const legacy = JSON.stringify({
+      prefs: DEFAULT_PREFS,
+      world,
+      agents: [],
+      follow: { kind: "person", id: 42 },
+    });
+    const again = parseSession(legacy);
+    expect(again!.follow).toEqual({ personIds: [42], burgId: null });
   });
 
   it("normalizeWorld backfills missing burg settlement flags", () => {
@@ -145,7 +157,7 @@ describe("sessionPersist", () => {
       world,
       agents: [],
       roster: [],
-      follow: { kind: "burg", id: 1 },
+      follow: { personIds: [], burgId: 1 },
       rngState: 7,
       checkpoints: [
         {
@@ -160,7 +172,7 @@ describe("sessionPersist", () => {
     await saveSession(persisted, kv);
     const again = await loadSession(kv);
     expect(again?.rngState).toBe(7);
-    expect(again?.follow).toEqual({ kind: "burg", id: 1 });
+    expect(again?.follow).toEqual({ personIds: [], burgId: 1 });
     expect(again?.checkpoints).toHaveLength(1);
     expect(again?.checkpoints[0]?.year).toBe(1);
   });
@@ -181,7 +193,7 @@ describe("sessionPersist", () => {
       world,
       agents: [],
       roster: [],
-      follow: null,
+      follow: EMPTY_FOLLOW,
       rngState: 1,
     };
     storage.setItem(SESSION_KEY, serializeSession(legacy));
@@ -213,7 +225,7 @@ describe("sessionPersist", () => {
         world,
         agents: [],
         roster: [],
-        follow: null,
+        follow: EMPTY_FOLLOW,
         rngState: 5,
       }),
     );

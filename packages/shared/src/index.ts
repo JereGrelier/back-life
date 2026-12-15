@@ -47,5 +47,7 @@ export {
   coerceRoster,
   isJob,
 } from "./agents.js";
+export { assertLore, checkLore } from "./lore.js";
+export type { LoreCheckOptions, LoreIssue } from "./lore.js";
 export type { Rng } from "./rng.js";
 export { createRng } from "./rng.js";

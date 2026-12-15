@@ -2,7 +2,7 @@ import type { PathPoint, Person, World } from "@back-life/shared";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { buildBurgLabels } from "./burgLabels";
 import type { MapFocus } from "./eventFocus";
-import type { FollowTarget } from "./follow";
+import type { FollowState } from "./follow";
 import { buildFmgViewerHtml } from "./fmgViewerHtml";
 import {
   buildBurgBadges,
@@ -54,7 +54,7 @@ interface PendingDelta {
 interface MapViewProps {
   world: World;
   agents: readonly Person[];
-  follow: FollowTarget;
+  follow: FollowState;
   focus: MapFocus | null;
   itinerary?: ItineraryOverlay | null;
   heatmapEnabled: boolean;
@@ -136,7 +136,7 @@ function FmgSvgFrame({
   title: string;
   world: World;
   agents: readonly Person[];
-  follow: FollowTarget;
+  follow: FollowState;
   focus: MapFocus | null;
   itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;
@@ -411,7 +411,7 @@ function CellFallbackMap({
 }: {
   world: World;
   agents: readonly Person[];
-  follow: FollowTarget;
+  follow: FollowState;
   focus: MapFocus | null;
   itinerary: ItineraryOverlay | null;
   heatmapEnabled: boolean;

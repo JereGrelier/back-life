@@ -118,4 +118,39 @@ describe("filterEvents", () => {
     expect(scoped.map((e) => e.id)).toContain("5");
     expect(scoped.map((e) => e.id)).toContain("2");
   });
+
+  it("unions multi-follow person life events", () => {
+    const withLife: SimEvent[] = [
+      {
+        id: "l1",
+        year: 1,
+        kind: "life",
+        title: "A",
+        body: "",
+        payload: { personId: 1, flavour: "work" },
+      },
+      {
+        id: "l2",
+        year: 2,
+        kind: "life",
+        title: "B",
+        body: "",
+        payload: { personId: 2, flavour: "work" },
+      },
+      {
+        id: "l3",
+        year: 3,
+        kind: "life",
+        title: "C",
+        body: "",
+        payload: { personId: 3, flavour: "work" },
+      },
+    ];
+    const scoped = filterEvents(withLife, {
+      follow: { personIds: [1, 2], burgId: null },
+      world,
+      agents: [],
+    });
+    expect(scoped.map((e) => e.id).sort()).toEqual(["l1", "l2"]);
+  });
 });

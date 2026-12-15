@@ -10,6 +10,7 @@ import {
 import { parseMap } from "@back-life/fmg-import";
 import {
   assertWorld,
+  checkLore,
   createRng,
   type ColdNpc,
   type Person,
@@ -21,7 +22,17 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { CohortPanel } from "./CohortPanel";
 import { EventJournal } from "./EventJournal";
 import { filterEvents, type KindFilter } from "./filterEvents";
-import type { FollowTarget } from "./follow";
+import {
+  EMPTY_FOLLOW,
+  clearFollow,
+  followLabel,
+  isFollowing,
+  isFollowingPerson,
+  primaryFollowPersonId,
+  toggleBurgFollow,
+  togglePersonFollow,
+  type FollowState,
+} from "./follow";
 import { InspectPanel } from "./InspectPanel";
 import { resolveEventFocus, type MapFocus } from "./eventFocus";
 import { buildInspect, type InspectSelection } from "./inspect";
@@ -62,7 +73,7 @@ export function App() {
   const [focus, setFocus] = useState<MapFocus | null>(null);
   const [selectedEventId, setSelectedEventId] = useState<string | null>(null);
   const [inspectSelection, setInspectSelection] = useState<InspectSelection | null>(null);
-  const [follow, setFollow] = useState<FollowTarget>(null);
+  const [follow, setFollow] = useState<FollowState>(EMPTY_FOLLOW);
   const [heatmapEnabled, setHeatmapEnabled] = useState(DEFAULT_PREFS.heatmapEnabled);
   const [driftEnabled, setDriftEnabled] = useState(DEFAULT_PREFS.driftEnabled);
   const [glyphsEnabled, setGlyphsEnabled] = useState(DEFAULT_PREFS.glyphsEnabled);
@@ -79,7 +90,7 @@ export function App() {
   const worldRef = useRef<World | null>(null);
   const agentsRef = useRef<readonly Person[]>([]);
   const rosterRef = useRef<readonly ColdNpc[]>([]);
-  const followRef = useRef<FollowTarget>(null);
+  const followRef = useRef<FollowState>(EMPTY_FOLLOW);
   const pauseOnAlertRef = useRef(pauseOnAlert);
   const saveTimerRef = useRef<number | null>(null);
   const ringRef = useRef(createSnapshotRing(60));
@@ -248,13 +259,11 @@ export function App() {
     const prevLen = current.events.length;
     let next = tick(current, rngRef.current);
     const priorFollow = followRef.current;
-    const followPersonId =
-      priorFollow?.kind === "person" ? priorFollow.id : null;
     const prepared = prepareHotYear({
       roster: rosterRef.current,
       world: next,
       previousHot: agentsRef.current,
-      followPersonId,
+      followPersonIds: priorFollow.personIds,
       rng: rngRef.current,
     });
     const agentResult = tickAgentsYear(next, prepared.hot, rngRef.current, {
@@ -266,6 +275,14 @@ export function App() {
       agentResult.agents,
       next.meta.year,
     );
+    const loreIssues = checkLore(next, {
+      agents: agentResult.agents,
+      roster: nextRoster,
+      throwOnIssue: false,
+    });
+    if (loreIssues.length > 0 && import.meta.env.DEV) {
+      console.warn("[lore]", loreIssues);
+    }
     commitWorld(next);
     commitAgents(agentResult.agents);
     commitRoster(nextRoster);
@@ -287,20 +304,20 @@ export function App() {
     if (pauseOnAlertRef.current) {
       const fresh = next.events.slice(prevLen);
       const alert = fresh.find((e) => ALERT_KINDS.has(e.kind));
-      const followHit =
-        priorFollow &&
-        fresh.find((e) => {
-          if (priorFollow.kind === "person") {
-            return (
-              e.payload.personId === priorFollow.id ||
-              e.payload.otherId === priorFollow.id
-            );
-          }
-          return (
-            e.payload.burgId === priorFollow.id ||
-            e.payload.fromBurgId === priorFollow.id
-          );
-        });
+      const followHit = fresh.find((e) => {
+        if (
+          priorFollow.personIds.some(
+            (id) => e.payload.personId === id || e.payload.otherId === id,
+          )
+        ) {
+          return true;
+        }
+        if (priorFollow.burgId == null) return false;
+        return (
+          e.payload.burgId === priorFollow.burgId ||
+          e.payload.fromBurgId === priorFollow.burgId
+        );
+      });
       const pauseOn = alert ?? followHit;
       if (pauseOn) {
         setPlaying(false);
@@ -410,17 +427,11 @@ export function App() {
   );
 
   const toggleFollowPerson = useCallback((personId: number) => {
-    setFollow((prev) =>
-      prev?.kind === "person" && prev.id === personId
-        ? null
-        : { kind: "person", id: personId },
-    );
+    setFollow((prev) => togglePersonFollow(prev, personId));
   }, []);
 
   const toggleFollowBurg = useCallback((burgId: number) => {
-    setFollow((prev) =>
-      prev?.kind === "burg" && prev.id === burgId ? null : { kind: "burg", id: burgId },
-    );
+    setFollow((prev) => toggleBurgFollow(prev, burgId));
   }, []);
 
   const applyPrefs = useCallback((next: SessionPrefs) => {
@@ -438,7 +449,7 @@ export function App() {
     (
       parsed: World,
       existingAgents?: readonly Person[],
-      existingFollow?: FollowTarget,
+      existingFollow?: FollowState,
       existingRngState?: number | null,
       existingRoster?: readonly ColdNpc[],
     ) => {
@@ -464,7 +475,7 @@ export function App() {
       pushCheckpoint(parsed, seeded.agents);
       setFollow(
         sanitizeFollow(
-          existingFollow ?? null,
+          existingFollow ?? EMPTY_FOLLOW,
           parsed,
           seeded.agents,
           seeded.roster,
@@ -568,7 +579,7 @@ export function App() {
     setFocus(null);
     setSelectedEventId(null);
     setInspectSelection(null);
-    setFollow(null);
+    setFollow(clearFollow());
   }, [
     baseline,
     baselineAgents,
@@ -676,18 +687,12 @@ export function App() {
   );
 
   const lifePersonId =
-    follow?.kind === "person"
-      ? follow.id
-      : inspectSelection?.kind === "person"
-        ? inspectSelection.id
-        : null;
+    primaryFollowPersonId(follow) ??
+    (inspectSelection?.kind === "person" ? inspectSelection.id : null);
 
   const burgChronicleId =
-    follow?.kind === "burg"
-      ? follow.id
-      : inspectSelection?.kind === "burg"
-        ? inspectSelection.id
-        : null;
+    follow.burgId ??
+    (inspectSelection?.kind === "burg" ? inspectSelection.id : null);
 
   const life = useMemo(() => {
     if (!world || lifePersonId == null) return null;
@@ -722,7 +727,7 @@ export function App() {
       world
         ? filterEvents(world.events, {
             kind: kindFilter,
-            selection: follow ? null : inspectSelection,
+            selection: isFollowing(follow) ? null : inspectSelection,
             world,
             follow,
             agents,
@@ -744,11 +749,8 @@ export function App() {
 
   const followingInspect =
     (inspectSelection?.kind === "person" &&
-      follow?.kind === "person" &&
-      follow.id === inspectSelection.id) ||
-    (inspectSelection?.kind === "burg" &&
-      follow?.kind === "burg" &&
-      follow.id === inspectSelection.id);
+      isFollowingPerson(follow, inspectSelection.id)) ||
+    (inspectSelection?.kind === "burg" && follow.burgId === inspectSelection.id);
 
   const detailFocus =
     sideTab === "detail" &&
@@ -906,8 +908,18 @@ export function App() {
                 ? ` · +${roster.length - agents.length} monde`
                 : ""}{" "}
               ({roster.length || HOT_TARGET} noms)
-              {follow
-                ? ` · suivi ${follow.kind === "person" ? agents.find((a) => a.id === follow.id)?.name ?? roster.find((c) => c.id === follow.id)?.name ?? follow.id : world.burgs.find((b) => b.id === follow.id)?.name ?? follow.id}`
+              {isFollowing(follow)
+                ? ` · ${
+                    followLabel(follow, {
+                      personNames: new Map([
+                        ...agents.map((a) => [a.id, a.name] as const),
+                        ...roster.map((c) => [c.id, c.name] as const),
+                      ]),
+                      burgName: follow.burgId
+                        ? world.burgs.find((b) => b.id === follow.burgId)?.name
+                        : undefined,
+                    }) ?? "suivi"
+                  }`
                 : ""}
             </div>
           ) : null}
@@ -975,27 +987,31 @@ export function App() {
               life && lifePersonId != null ? (
                 <LifePanel
                   life={life}
-                  following={follow?.kind === "person" && follow.id === lifePersonId}
+                  following={isFollowingPerson(follow, lifePersonId)}
                   onSelectEvent={onSelectEvent}
                   onSelectBurg={selectBurg}
                   onSelectPerson={selectPerson}
                   onToggleFollow={() => toggleFollowPerson(lifePersonId)}
                   onClose={() => {
                     if (inspectSelection?.kind === "person") clearInspect();
-                    else setFollow(null);
+                    else if (isFollowingPerson(follow, lifePersonId)) {
+                      setFollow((prev) => togglePersonFollow(prev, lifePersonId));
+                    }
                   }}
                 />
               ) : burgChronicle && burgChronicleId != null ? (
                 <BurgPanel
                   chronicle={burgChronicle}
-                  following={follow?.kind === "burg" && follow.id === burgChronicleId}
+                  following={follow.burgId === burgChronicleId}
                   onSelectEvent={onSelectEvent}
                   onSelectState={selectState}
                   onSelectPerson={selectPerson}
                   onToggleFollow={() => toggleFollowBurg(burgChronicleId)}
                   onClose={() => {
                     if (inspectSelection?.kind === "burg") clearInspect();
-                    else setFollow(null);
+                    else if (follow.burgId === burgChronicleId) {
+                      setFollow((prev) => toggleBurgFollow(prev, burgChronicleId));
+                    }
                   }}
                 />
               ) : inspectData &&
@@ -1032,7 +1048,7 @@ export function App() {
                 }
                 onSelectPerson={selectPerson}
                 onFollowPerson={toggleFollowPerson}
-                onClearFollow={() => setFollow(null)}
+                onClearFollow={() => setFollow(clearFollow())}
               />
             }
             journal={
@@ -1040,7 +1056,7 @@ export function App() {
                 events={filteredEvents}
                 selectedId={selectedEventId}
                 kindFilter={kindFilter}
-                inspectScoped={inspectSelection !== null || follow !== null}
+                inspectScoped={inspectSelection !== null || isFollowing(follow)}
                 onKindFilter={setKindFilter}
                 onSelect={onSelectEvent}
               />

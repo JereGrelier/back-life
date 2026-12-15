@@ -442,6 +442,17 @@ button.primary {
   align-items: center;
   justify-content: space-between;
   gap: 0.5rem;
+  flex-wrap: wrap;
+}
+
+.relation-graph {
+  display: block;
+  flex: 0 0 auto;
+  max-height: 150px;
+  margin: 0.25rem 0.5rem 0.5rem;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--bg-elevated);
 }
 
 .cohort-clear {

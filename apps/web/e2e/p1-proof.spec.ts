@@ -46,16 +46,22 @@ test.describe("P1 preuve vies suivables", () => {
     await expect(page.locator(".journal-panel .journal-count")).not.toHaveText("0");
 
     await sideTabs.getByRole("tab", { name: "Vies" }).click();
-    const followCount = Math.min(6, rowCount);
+    const followCount = Math.min(8, rowCount);
     let sawTies = false;
     let sawMove = false;
     let sawChronicle = false;
 
+    // P0 multi-follow: pin several lives without clearing between.
     for (let i = 0; i < followCount; i += 1) {
       const row = rows.nth(i);
       await row.getByRole("button", { name: "Suivre", exact: true }).click();
       await expect(row.getByRole("button", { name: "Suivi", exact: true })).toBeVisible();
+    }
+    await expect(cohort.getByText(new RegExp(`Suivis ${followCount}`))).toBeVisible();
+    await expect(cohort.locator("svg.relation-graph")).toBeVisible();
 
+    for (let i = 0; i < Math.min(6, followCount); i += 1) {
+      const row = rows.nth(i);
       await row.locator(".cohort-item").click();
       const life = page.locator(".life-panel");
       await expect(life).toBeVisible();
@@ -70,12 +76,11 @@ test.describe("P1 preuve vies suivables", () => {
 
       await life.getByRole("button", { name: "Fermer" }).click();
       await sideTabs.getByRole("tab", { name: "Vies" }).click();
-      await row.getByRole("button", { name: "Suivi", exact: true }).click();
     }
 
     expect(
       sawTies || sawMove,
-      "au moins une des 6 vies doit montrer relations ou migration/fuite",
+      "au moins une des vies suivies doit montrer relations ou migration/fuite",
     ).toBe(true);
     expect(sawChronicle, "au moins une chronique personnelle non vide").toBe(true);
 

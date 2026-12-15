@@ -1,5 +1,5 @@
 import type { Person, Route, World } from "@back-life/shared";
-import type { FollowTarget } from "./follow";
+import type { FollowState } from "./follow";
 
 /** Aggregated hot agents at a burg (map pin). */
 export interface CohortPin {
@@ -36,21 +36,22 @@ export interface RoutePolyline {
 export function buildCohortPins(
   world: World,
   agents: readonly Person[],
-  follow: FollowTarget,
+  follow: FollowState,
 ): CohortPin[] {
   const counts = new Map<number, number>();
   for (const agent of agents) {
     counts.set(agent.burgId, (counts.get(agent.burgId) ?? 0) + 1);
   }
 
-  const followedPersonBurg =
-    follow?.kind === "person"
-      ? (agents.find((a) => a.id === follow.id)?.burgId ?? null)
-      : null;
-  const followedBurgId = follow?.kind === "burg" ? follow.id : followedPersonBurg;
+  const followedBurgIds = new Set<number>();
+  if (follow.burgId != null) followedBurgIds.add(follow.burgId);
+  for (const personId of follow.personIds) {
+    const burgId = agents.find((a) => a.id === personId)?.burgId;
+    if (burgId != null) followedBurgIds.add(burgId);
+  }
 
   const burgIds = new Set(counts.keys());
-  if (followedBurgId != null) burgIds.add(followedBurgId);
+  for (const id of followedBurgIds) burgIds.add(id);
 
   const pins: CohortPin[] = [];
   for (const burgId of burgIds) {
@@ -61,7 +62,7 @@ export function buildCohortPins(
       x: burg.x,
       y: burg.y,
       count: counts.get(burgId) ?? 0,
-      followed: followedBurgId === burgId,
+      followed: followedBurgIds.has(burgId),
     });
   }
   return pins;

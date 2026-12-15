@@ -1,6 +1,6 @@
 import type { EventKind, Person, SimEvent, World } from "@back-life/shared";
 import { collectBurgScopedEvents } from "./burgChronicle";
-import type { FollowTarget } from "./follow";
+import { isFollowing, type FollowState } from "./follow";
 import {
   eventsRelatedToPerson,
   eventsRelatedToState,
@@ -13,11 +13,24 @@ export interface FilterEventsOptions {
   readonly kind?: KindFilter;
   readonly selection?: InspectSelection | null;
   readonly world?: World | null;
-  readonly follow?: FollowTarget;
+  readonly follow?: FollowState;
   readonly agents?: readonly Person[];
 }
 
-/** Filter journal events by kind, follow target, and/or open inspect selection. */
+function mergeById(chunks: readonly (readonly SimEvent[])[]): readonly SimEvent[] {
+  const map = new Map<string, SimEvent>();
+  for (const chunk of chunks) {
+    for (const event of chunk) {
+      map.set(event.id, event);
+    }
+  }
+  return [...map.values()].sort((a, b) => {
+    if (a.year !== b.year) return a.year - b.year;
+    return a.id.localeCompare(b.id);
+  });
+}
+
+/** Filter journal events by kind, follow set, and/or open inspect selection. */
 export function filterEvents(
   events: readonly SimEvent[],
   options: FilterEventsOptions = {},
@@ -28,13 +41,35 @@ export function filterEvents(
   const follow = options.follow;
   const world = options.world;
   const agents = options.agents ?? [];
-  if (follow && world) {
-    if (follow.kind === "person") {
-      scoped = eventsRelatedToPerson(events, follow.id, Number.POSITIVE_INFINITY);
-    } else {
-      const burg = world.burgs.find((b) => b.id === follow.id);
-      scoped = burg ? collectBurgScopedEvents(events, burg, agents) : [];
+  if (follow && world && isFollowing(follow)) {
+    const chunks: (readonly SimEvent[])[] = [];
+    for (const personId of follow.personIds) {
+      chunks.push(
+        eventsRelatedToPerson(events, personId, Number.POSITIVE_INFINITY),
+      );
     }
+    if (follow.burgId != null) {
+      const burg = world.burgs.find((b) => b.id === follow.burgId);
+      if (burg) chunks.push(collectBurgScopedEvents(events, burg, agents));
+    }
+    // Cross-scope: also include state macros for followed persons' states.
+    if (follow.personIds.length > 0) {
+      const stateIds = new Set<number>();
+      for (const personId of follow.personIds) {
+        const person =
+          agents.find((a) => a.id === personId) ?? null;
+        const burgId = person?.burgId;
+        const burg =
+          burgId != null ? world.burgs.find((b) => b.id === burgId) : undefined;
+        if (burg && burg.stateId > 0) stateIds.add(burg.stateId);
+      }
+      for (const stateId of stateIds) {
+        chunks.push(
+          eventsRelatedToState(events, stateId, Number.POSITIVE_INFINITY),
+        );
+      }
+    }
+    scoped = mergeById(chunks);
   } else {
     const selection = options.selection;
     if (selection && world) {

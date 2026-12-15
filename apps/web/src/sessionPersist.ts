@@ -6,7 +6,11 @@ import {
   type Person,
   type World,
 } from "@back-life/shared";
-import type { FollowTarget } from "./follow";
+import {
+  EMPTY_FOLLOW,
+  normalizeFollowState,
+  type FollowState,
+} from "./follow";
 import { createIdbKv, createMemoryKv, type KvStore } from "./kvStore";
 import type { YearCheckpoint } from "./yearSnapshots";
 
@@ -36,7 +40,7 @@ export interface SessionSnapshot {
   readonly agents: readonly Person[];
   /** Cold named NPCs (O4); empty on legacy sessions. */
   readonly roster: readonly ColdNpc[];
-  readonly follow: FollowTarget;
+  readonly follow: FollowState;
   /** Opaque Mulberry32 state; null = cold-start from seed|sim. */
   readonly rngState: number | null;
 }
@@ -291,13 +295,8 @@ function normalizeRoster(
   }));
 }
 
-function normalizeFollow(raw: unknown): FollowTarget {
-  if (!raw || typeof raw !== "object") return null;
-  const obj = raw as { kind?: string; id?: number };
-  if ((obj.kind === "person" || obj.kind === "burg") && typeof obj.id === "number" && obj.id > 0) {
-    return { kind: obj.kind, id: obj.id };
-  }
-  return null;
+function normalizeFollow(raw: unknown): FollowState {
+  return normalizeFollowState(raw);
 }
 
 function normalizeRngState(raw: unknown): number | null {
@@ -341,17 +340,18 @@ function normalizeCheckpoints(raw: unknown): readonly YearCheckpoint[] {
 
 /** Drop follow targets that no longer exist in the loaded world/cohort/roster. */
 export function sanitizeFollow(
-  follow: FollowTarget,
+  follow: FollowState,
   world: World,
   agents: readonly Person[],
   roster: readonly ColdNpc[] = [],
-): FollowTarget {
-  if (!follow) return null;
-  if (follow.kind === "person") {
-    return agents.some((a) => a.id === follow.id) ||
-      roster.some((c) => c.id === follow.id)
-      ? follow
+): FollowState {
+  const knownPerson = (id: number) =>
+    agents.some((a) => a.id === id) || roster.some((c) => c.id === id);
+  const personIds = follow.personIds.filter(knownPerson);
+  const burgId =
+    follow.burgId != null && world.burgs.some((b) => b.id === follow.burgId)
+      ? follow.burgId
       : null;
-  }
-  return world.burgs.some((b) => b.id === follow.id) ? follow : null;
+  if (personIds.length === 0 && burgId == null) return EMPTY_FOLLOW;
+  return { personIds, burgId };
 }

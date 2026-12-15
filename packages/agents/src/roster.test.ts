@@ -51,6 +51,26 @@ describe("roster LOD", () => {
     expect(coBurg.length).toBeGreaterThan(1);
   });
 
+  it("selectHot pins every multi-follow id", () => {
+    const world = createSyntheticWorld("hot-multi");
+    const roster = spawnRoster(world, createRng("hot-multi-roster"), {
+      count: 200,
+    });
+    const a = roster[10]!.id;
+    const b = roster[80]!.id;
+    const ids = selectHotIds({
+      roster,
+      world,
+      previousHot: [],
+      followPersonIds: [a, b],
+      rng: createRng("hot-multi-pick"),
+      target: HOT_TARGET,
+      max: HOT_MAX,
+    });
+    expect(ids).toContain(a);
+    expect(ids).toContain(b);
+  });
+
   it("prepareHot + tick keeps hot bounded over 20 years", () => {
     let world = createSyntheticWorld("lod-run");
     const rng = createRng("lod-run");

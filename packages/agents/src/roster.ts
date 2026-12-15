@@ -64,10 +64,20 @@ export interface SelectHotArgs {
   readonly roster: readonly ColdNpc[];
   readonly world: World;
   readonly previousHot: readonly Person[];
-  readonly followPersonId: number | null;
+  /** @deprecated Prefer followPersonIds */
+  readonly followPersonId?: number | null;
+  readonly followPersonIds?: readonly number[];
   readonly rng: Rng;
   readonly target?: number;
   readonly max?: number;
+}
+
+function resolveFollowIds(args: SelectHotArgs): readonly number[] {
+  if (args.followPersonIds && args.followPersonIds.length > 0) {
+    return args.followPersonIds;
+  }
+  if (args.followPersonId != null) return [args.followPersonId];
+  return [];
 }
 
 /**
@@ -88,14 +98,17 @@ export function selectHotIds(args: SelectHotArgs): readonly number[] {
     selected.push(id);
   };
 
-  if (args.followPersonId != null) {
-    add(args.followPersonId);
-    const followCold = byId.get(args.followPersonId);
-    if (followCold) {
-      for (const row of args.roster) {
-        if (row.burgId === followCold.burgId) add(row.id);
-        if (selected.length >= target) break;
-      }
+  const followIds = resolveFollowIds(args);
+  const followBurgs = new Set<number>();
+  for (const followId of followIds) {
+    add(followId);
+    const followCold = byId.get(followId);
+    if (followCold) followBurgs.add(followCold.burgId);
+  }
+  if (followBurgs.size > 0) {
+    for (const row of args.roster) {
+      if (followBurgs.has(row.burgId)) add(row.id);
+      if (selected.length >= target) break;
     }
   }
 
@@ -226,14 +239,17 @@ export function prepareHotYear(args: {
   readonly roster: readonly ColdNpc[];
   readonly world: World;
   readonly previousHot: readonly Person[];
-  readonly followPersonId: number | null;
+  /** @deprecated Prefer followPersonIds */
+  readonly followPersonId?: number | null;
+  readonly followPersonIds?: readonly number[];
   readonly rng: Rng;
 }): { readonly hot: readonly Person[]; readonly hotIds: readonly number[] } {
   const hotIds = selectHotIds({
     roster: args.roster,
     world: args.world,
     previousHot: args.previousHot,
-    followPersonId: args.followPersonId,
+    followPersonId: args.followPersonId ?? null,
+    followPersonIds: args.followPersonIds,
     rng: args.rng,
   });
   const hot = materializeHot(
